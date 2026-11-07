@@ -10,8 +10,8 @@ import 'package:riverpod/riverpod.dart';
 /// Centralizar la creación de [ApiClient] mediante un provider permite
 /// reutilizar la misma configuración de red en todos los *datasources*
 /// y facilita el reemplazo de la implementación durante las pruebas.
-final apiClientProvider = Provider<ApiClient>((ref) {
+final apiClientProvider = Provider.family<ApiClient, String>((ref, url) {
   final dio = ref.watch(dioProvider);
 
-  return ApiClient(dio);
+  return ApiClient(dio, baseUrl: url);
 });

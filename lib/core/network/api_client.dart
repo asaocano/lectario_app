@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:lectario_app/config/constants/environment.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
 
 /// Cliente HTTP encargado de centralizar todas las peticiones a la API.
@@ -10,7 +9,7 @@ import 'package:lectario_app/core/exceptions/app_exception.dart';
 /// responsabilidades principales:
 ///
 /// * Construir automáticamente la URL completa utilizando la URL base
-///   definida en [Environment.openLibraryApi].
+///   definida en [baseUrl].
 /// * Convertir las excepciones de [DioException] en excepciones propias
 ///   de la aplicación ([AppException]), evitando que las capas superiores
 ///   dependan directamente de Dio.
@@ -19,12 +18,13 @@ import 'package:lectario_app/core/exceptions/app_exception.dart';
 /// y reciben excepciones de dominio conocidas.
 class ApiClient {
   final Dio _dio;
+  final String baseUrl;
 
   /// Crea una nueva instancia del cliente HTTP.
   ///
   /// Recibe una instancia de [Dio], normalmente inyectada mediante un
   /// provider para reutilizar la misma configuración en toda la aplicación.
-  ApiClient(this._dio);
+  ApiClient(this._dio, {required this.baseUrl});
 
   /// Realiza una petición HTTP **POST**.
   ///
@@ -37,12 +37,12 @@ class ApiClient {
   /// Lanza una [AppException] cuando ocurre algún error durante la solicitud.
   Future<Response<T>> post<T>(
     String path,
-    Map<String, dynamic>? queryParams,
-    Map<String, dynamic>? body,
+    {Map<String, dynamic>? queryParams,
+    Map<String, dynamic>? body}
   ) async {
     try {
       return _dio.post<T>(
-        path = Environment.openLibraryApi + path,
+        path = baseUrl + path,
         queryParameters: queryParams,
         data: body,
       );
@@ -65,11 +65,11 @@ class ApiClient {
   Future<Response<T>> get<T>(
     String path, {
     Map<String, dynamic>? queryParams,
-    Map<String, dynamic>? body,
+    Map<String, dynamic>? body
   }) async {
     try {
       return await _dio.get<T>(
-        path = Environment.openLibraryApi + path,
+        path = baseUrl + path,
         queryParameters: queryParams,
         data: body,
       );
@@ -96,7 +96,7 @@ class ApiClient {
   }) async {
     try {
       return await _dio.put<T>(
-        path = Environment.openLibraryApi + path,
+        path = baseUrl + path,
         queryParameters: queryParams,
         data: body,
       );
@@ -123,7 +123,7 @@ class ApiClient {
   }) async {
     try {
       return await _dio.patch<T>(
-        path = Environment.openLibraryApi + path,
+        path = baseUrl + path,
         queryParameters: queryParams,
         data: body,
       );
@@ -150,7 +150,7 @@ class ApiClient {
   }) async {
     try {
       return await _dio.delete<T>(
-        path = Environment.openLibraryApi + path,
+        path = baseUrl + path,
         queryParameters: queryParams,
         data: body,
       );

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lectario_app/config/database/database.dart';
 import 'package:lectario_app/config/router/app_router.dart';
 import 'package:lectario_app/config/theme/app_theme.dart';
 
@@ -12,13 +11,16 @@ Future<void> main() async {
   runApp(ProviderScope(child: const MainApp()));
 }
 
-class MainApp extends StatelessWidget {
+class MainApp extends ConsumerWidget {
   const MainApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+
+    final appRouterProvider = ref.watch(goRouterProvider); //Se obtiene el provider para el router
+
     return MaterialApp.router(
-      routerConfig: appRouter,
+      routerConfig: appRouterProvider,
       debugShowCheckedModeBanner: false,
       theme: AppTheme().getTheme(),
     );
