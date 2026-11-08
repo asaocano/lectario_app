@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lectario_app/presentation/shared/app_toast.dart';
 import 'package:lectario_app/presentation/providers/register/register_form_provider.dart';
 
 class RegisterScreen extends ConsumerWidget {
@@ -91,10 +92,10 @@ class RegisterScreen extends ConsumerWidget {
                       onChanged: notifier.onSlugChanged,
                       decoration: InputDecoration(
                         labelText: 'Slug (Usuario único)',
-                        hintText: 'ej. mi_user',
+                        hintText: 'ej. mi_user.01',
                         errorText: registerForm.slug.isNotValid && !registerForm.slug.isPure
                             ? registerForm.slug.errorMessage
-                            : registerForm.slugErrorMsg, //TODO: Mostrar que el slug no está disponible
+                            : registerForm.slugErrorMsg,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -117,7 +118,19 @@ class RegisterScreen extends ConsumerWidget {
                         side: BorderSide(color: colors.outline.withAlpha(50)),
                       ),
                       onPressed: registerForm.slug.value.isNotEmpty
-                          ? () => notifier.checkSlug()
+                          ? () async {
+                              await notifier.checkSlug();
+                              final msg = ref
+                                  .read(registerFormNotifierProvider)
+                                  .slugErrorMsg;
+                              if (msg == null) {
+                                AppToast.success('El usuario está disponible');
+                              } else if (msg.startsWith('No disponible')) {
+                                AppToast.warning(msg);
+                              } else {
+                                AppToast.error(msg);
+                              }
+                            }
                           : null,
                       child: const Text('Revisar'),
                     ),
@@ -241,12 +254,15 @@ class RegisterScreen extends ConsumerWidget {
                   onPressed: registerForm.isPosting
                       ? null
                       : () async {
-                          await notifier.onSubmit();
-                          if (context.mounted &&
-                              registerForm.slugErrorMsg == null &&
-                              registerForm.isValid) {
-                            context.go('/login');
+                          final error = await notifier.onSubmit();
+                          if (error != null) {
+                            AppToast.error(error);
+                            return;
                           }
+                          AppToast.success(
+                            'Cuenta creada. Ya puedes iniciar sesión',
+                          );
+                          if (context.mounted) context.go('/login');
                         },
                   child: registerForm.isPosting
                       ? const SizedBox(

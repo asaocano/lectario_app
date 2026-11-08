@@ -1,4 +1,5 @@
 import 'package:formz/formz.dart';
+import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/data/datasources/auth/auth_datasource_impl.dart';
 import 'package:lectario_app/domain/entities/register_form.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
@@ -90,15 +91,23 @@ class RegisterFormNotifier extends StateNotifier<RegisterFormState> {
       } else {
         state = state.copyWith(slugErrorMsg: null);
       }
+    } on NetworkException {
+      state = state.copyWith(slugErrorMsg: 'No hay conexión con el servidor');
+    } on AppException catch (e) {
+      // Ej: la API rechazó el formato del nombre de usuario (400)
+      state = state.copyWith(
+        slugErrorMsg: e.message ?? 'Error al verificar el nombre de usuario',
+      );
     } catch (e) {
-      state = state.copyWith(slugErrorMsg: 'Error al verificar el slug');
+      state = state.copyWith(slugErrorMsg: 'Error al verificar el nombre de usuario');
     }
   }
 
   /// Método de registro que interrumpe el proceso si detecta que el slug está en uso
-  Future<void> onSubmit() async {
+  /// Retorna `null` si el registro fue exitoso, o el mensaje de error a mostrar.
+  Future<String?> onSubmit() async {
     _validateForm();
-    if (!state.isValid) return;
+    if (!state.isValid) return 'Revisa los campos del formulario';
 
     state = state.copyWith(isPosting: true, slugErrorMsg: null);
 
@@ -117,12 +126,19 @@ class RegisterFormNotifier extends StateNotifier<RegisterFormState> {
       await authDatasource.register(formModel);
       
       state = state.copyWith(isPosting: false);
+      return null;
+    } on NetworkException {
+      state = state.copyWith(isPosting: false);
+      return 'No hay conexión con el servidor';
+    } on AppException catch (e) {
+      // Ej: correo ya registrado (409) o validaciones del API (400)
+      state = state.copyWith(isPosting: false);
+      return e.message ?? 'No se pudo completar el registro';
     } catch (e) {
-      // Interrumpe el flujo y muestra el mensaje devuelto por el datasource (ej: slug en uso)
-      state = state.copyWith(
-        isPosting: false,
-        slugErrorMsg: e.toString().replaceAll('Exception: ', ''),
-      );
+      // Interrumpe el flujo y muestra el mensaje del datasource (ej: slug en uso)
+      final message = e.toString().replaceAll('Exception: ', '');
+      state = state.copyWith(isPosting: false, slugErrorMsg: message);
+      return message;
     }
   }
 }

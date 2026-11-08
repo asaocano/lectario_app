@@ -9,6 +9,16 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl({required this.authDatasource});
 
   @override
+  Future<String> login(String identifier, String password) {
+    return authDatasource.login(identifier, password);
+  }
+
+  @override
+  Future<String> refreshToken(String token) {
+    return authDatasource.refreshToken(token);
+  }
+
+  @override
   Future<void> register(RegisterForm registerForm) {
     return authDatasource.register(registerForm);
   }

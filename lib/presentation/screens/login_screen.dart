@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
+import 'package:lectario_app/presentation/shared/app_toast.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   static const String name = 'login-screen';
@@ -41,14 +42,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     final authState = ref.read(authProvider);
     if (authState.errorMessage != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(authState.errorMessage!)));
+      AppToast.error(authState.errorMessage!);
     } else {
-      // Mensaje de bienvenida opcional antes de redirigir
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('¡Bienvenido de nuevo a Lectario!')),
-      );
+      AppToast.success('¡Bienvenido de nuevo a Lectario!');
     }
   }
 
@@ -94,8 +90,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 keyboardType: TextInputType.text,
                 autocorrect: false,
                 decoration: InputDecoration(
-                  labelText: 'Correo electrónico o Usuario (slug)',
-                  hintText: 'ej. asaocano o asael@ejemplo.com',
+                  labelText: 'Usuario o Correo Electrónico',
+                  hintText: 'ej. user_123 o user@ejemplo.com',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),

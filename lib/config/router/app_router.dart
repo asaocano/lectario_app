@@ -6,6 +6,7 @@ import 'package:lectario_app/presentation/screens/book_screen.dart';
 import 'package:lectario_app/presentation/screens/home_screen.dart';
 import 'package:lectario_app/presentation/screens/login_screen.dart';
 import 'package:lectario_app/presentation/screens/register_screen.dart';
+import 'package:lectario_app/presentation/screens/splash_screen.dart';
 
 final goRouterProvider = Provider((ref) {
   final goRouterNotifier = ref.read(goRouterNotifierProvider);
@@ -18,10 +19,12 @@ final goRouterProvider = Provider((ref) {
       final isLoggingInOrRegistering =
           state.matchedLocation == '/login' ||
           state.matchedLocation == '/register';
+      final isSplash = state.matchedLocation == '/splash';
 
-      // Mientras verifica si hay token guardado, mostrar pantalla de carga o Splash
+      // Mientras verifica el token guardado, cualquier ruta (incluida la que
+      // el navegador/deep link intente abrir) se queda en el splash
       if (authState.authStatus == AuthStatus.checking) {
-        return '/splash';
+        return isSplash ? null : '/splash';
       }
 
       // Si no está autenticado y trata de entrar a páginas protegidas, va al login
@@ -30,15 +33,20 @@ final goRouterProvider = Provider((ref) {
         return '/login';
       }
 
-      // Si ya está autenticado y está en el login o registro, lo manda directo al home
+      // Si ya está autenticado y está en splash, login o registro, va al home
       if (authState.authStatus == AuthStatus.authenticated &&
-          isLoggingInOrRegistering) {
+          (isLoggingInOrRegistering || isSplash)) {
         return '/';
       }
 
       return null; // Permite navegar con normalidad
     },
     routes: [
+      GoRoute(
+        path: '/splash',
+        name: SplashScreen.name,
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(
         path: '/home/:view',
         name: HomeScreen.name,

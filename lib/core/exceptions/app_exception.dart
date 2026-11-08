@@ -24,6 +24,10 @@ class BadRequestException extends AppException {
   const BadRequestException([super.message]);
 }
 
+class ConflictException extends AppException {
+  const ConflictException([super.message]);
+}
+
 class ServerException extends AppException {
   const ServerException([super.message]);
 }

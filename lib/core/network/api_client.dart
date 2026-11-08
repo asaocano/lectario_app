@@ -38,18 +38,20 @@ class ApiClient {
   Future<Response<T>> post<T>(
     String path,
     {Map<String, dynamic>? queryParams,
-    Map<String, dynamic>? body}
+    Map<String, dynamic>? body,
+    Map<String, dynamic>? headers}
   ) async {
     try {
-      return _dio.post<T>(
+      return await _dio.post<T>(
         path = baseUrl + path,
         queryParameters: queryParams,
         data: body,
+        options: headers == null ? null : Options(headers: headers),
       );
     } on DioException catch (e) {
       throw _mapException(e);
     } catch (_) {
-      throw UnknownException();
+      throw const UnknownException();
     }
   }
 
@@ -65,13 +67,15 @@ class ApiClient {
   Future<Response<T>> get<T>(
     String path, {
     Map<String, dynamic>? queryParams,
-    Map<String, dynamic>? body
+    Map<String, dynamic>? body,
+    Map<String, dynamic>? headers,
   }) async {
     try {
       return await _dio.get<T>(
         path = baseUrl + path,
         queryParameters: queryParams,
         data: body,
+        options: headers == null ? null : Options(headers: headers),
       );
     } on DioException catch (e) {
       throw _mapException(e);
@@ -177,9 +181,23 @@ class ApiClient {
       return const NetworkException();
     }
 
+    // La API devuelve el motivo en { "error": "..." } (o { "errors": [{ "msg": ... }] } en validaciones)
+    final data = e.response?.data;
+    String? serverMessage;
+    if (data is Map) {
+      if (data['error'] is String) {
+        serverMessage = data['error'] as String;
+      } else if (data['errors'] is List && (data['errors'] as List).isNotEmpty) {
+        final first = (data['errors'] as List).first;
+        if (first is Map && first['msg'] is String) {
+          serverMessage = first['msg'] as String;
+        }
+      }
+    }
+
     switch (e.response?.statusCode) {
       case 400:
-        return const BadRequestException();
+        return BadRequestException(serverMessage);
 
       case 401:
         return const UnauthorizedException();
@@ -189,6 +207,9 @@ class ApiClient {
 
       case 404:
         return const NotFoundException();
+
+      case 409:
+        return ConflictException(serverMessage);
 
       case 500:
       case 502:

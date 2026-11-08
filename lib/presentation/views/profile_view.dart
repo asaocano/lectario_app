@@ -1,8 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
 
 class ProfileView extends ConsumerWidget {
   const ProfileView({super.key});
+
+  void _showSettingsSheet(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final colors = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.logout, color: colors.error),
+                title: Text(
+                  'Cerrar sesión',
+                  style: TextStyle(color: colors.error),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const Text('Cerrar sesión'),
+                      content: const Text('¿Seguro que quieres cerrar sesión?'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: const Text('Cancelar'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                          child: const Text('Cerrar sesión'),
+                        ),
+                      ],
+                    ),
+                  );
+                  // El redirect de go_router lleva a /login al quedar unauthenticated
+                  if (confirm == true) {
+                    ref.read(authProvider.notifier).logout();
+                  }
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -17,9 +66,7 @@ class ProfileView extends ConsumerWidget {
           actions: [
             IconButton(
               icon: const Icon(Icons.settings_outlined),
-              onPressed: () {
-                // TODO: Navegar a configuración
-              },
+              onPressed: () => _showSettingsSheet(context, ref),
             ),
           ],
         ),

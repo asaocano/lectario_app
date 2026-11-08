@@ -1,3 +1,4 @@
+import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/core/network/api_client.dart';
 import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
 import 'package:lectario_app/domain/entities/register_form.dart';
@@ -16,16 +17,42 @@ class AuthDatasourceImpl implements AuthDatasource {
     try {
       final response = await apiClient.get('users/checkSlug/$slug');
 
-      // Suponiendo que tu API responde algo como: { "isAvailable": false, "suggestedSlug": "asaocano1" }
+      // La API responde: { "available": false, "suggestedSlug": "asaocano-1" }
       final data = response.data;
       return (
-        isAvailable: data['isAvailable'] as bool? ?? true,
+        isAvailable: data['available'] as bool? ?? true,
         suggestedSlug: data['suggestedSlug'] as String?,
       );
     } catch (e) {
       // Manejo de errores de red o del servidor
       rethrow;
     }
+  }
+
+  @override
+  Future<String> login(String identifier, String password) async {
+    final response = await apiClient.post(
+      'users/login',
+      body: {'identifier': identifier, 'password': password},
+    );
+
+    final token = response.data['token'] as String?;
+    if (token == null || token.isEmpty) throw const UnknownException();
+    return token;
+  }
+
+  /// Valida el JWT con la API (firma y vigencia) y devuelve uno renovado.
+  /// Lanza [UnauthorizedException] si el token no es válido o ya expiró.
+  @override
+  Future<String> refreshToken(String token) async {
+    final response = await apiClient.post(
+      'users/refresh',
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    final newToken = response.data['token'] as String?;
+    if (newToken == null || newToken.isEmpty) throw const UnknownException();
+    return newToken;
   }
 
   @override

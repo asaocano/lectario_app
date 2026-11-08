@@ -1,3 +1,4 @@
+import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/core/network/api_client.dart';
 import 'package:lectario_app/data/mappers/book_mapper.dart';
 import 'package:lectario_app/data/mappers/book_preview_mapper.dart';
@@ -83,9 +84,12 @@ class BooksDatasourceImpl extends BooksDatasource {
 
       final books = _searchResponseToBooks(response.data);
       return books;
-    } catch (e) {
-      // Manejo de errores resiliente
-      return [];
+    } on AppException {
+      // Se propaga para que la UI distinga un error (red, servidor)
+      // de una búsqueda sin resultados
+      rethrow;
+    } catch (_) {
+      throw const UnknownException();
     }
   }
 

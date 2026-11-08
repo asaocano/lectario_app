@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/presentation/screens/barcode_scanner_screen.dart';
 
@@ -15,6 +16,7 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
       StreamController.broadcast();
   StreamController<bool> isLoadingStream = StreamController.broadcast();
   Timer? _debounceTimer;
+  bool _isLoading = false;
 
   SearchBookDelegate({required this.searchBooks, required this.initialBooks});
 
@@ -27,19 +29,25 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
 
   /// Función que controlará los cambios de la query (texto) que ingrese el usuario
   void _onQueryChanged(String query) {
+    _isLoading = true;
     isLoadingStream.add(true);
     if (_debounceTimer?.isActive ?? false) {
       _debounceTimer!.cancel();
     }
 
     _debounceTimer = Timer(const Duration(milliseconds: 500), () async {
-      final books = await searchBooks(query);
-      if (debouncedBooks.isClosed || isLoadingStream.isClosed) {
-        return;
+      try {
+        final books = await searchBooks(query);
+        if (debouncedBooks.isClosed || isLoadingStream.isClosed) return;
+        _isLoading = false;
+        debouncedBooks.add(books);
+        initialBooks = books;
+      } catch (e) {
+        if (debouncedBooks.isClosed || isLoadingStream.isClosed) return;
+        _isLoading = false;
+        debouncedBooks.addError(e);
       }
-      debouncedBooks.add(books);
-      initialBooks = books;
-      isLoadingStream.add(false);
+      if (!isLoadingStream.isClosed) isLoadingStream.add(false);
     });
   }
 
@@ -72,29 +80,40 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
         }
 
         if (snapshot.hasError) {
+          final isNetworkError = snapshot.error is NetworkException;
           return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, color: Colors.red, size: 48),
-                const SizedBox(height: 12),
-                Text(
-                  'Ocurrió un error al buscar', //TODO: Agregar animación para 
-                  textAlign: TextAlign.center,
-                ),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isNetworkError
+                        ? Icons.wifi_off_rounded
+                        : Icons.error_outline,
+                    color: Theme.of(context).colorScheme.error,
+                    size: 48,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    isNetworkError
+                        ? 'Sin conexión. Revisa tu internet e intenta de nuevo'
+                        : 'Ocurrió un error al buscar. Intenta de nuevo',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
             ),
           );
         }
 
         final books = snapshot.data ?? [];
 
-        if (books.isEmpty &&
-            query.isNotEmpty &&
-            snapshot.connectionState == ConnectionState.done) {
-          return Center(
-            child: Text("No se encontraron libros relacionados :("),
-          );
+        // Se muestra solo cuando ya terminó la búsqueda del texto actual.
+        // (El StreamBuilder nunca llega a `done` porque el stream no se cierra,
+        // por eso se usa _isLoading en lugar de connectionState)
+        if (books.isEmpty && query.trim().isNotEmpty && !_isLoading) {
+          return const _NoResults();
         }
 
         return ListView.builder(
@@ -210,6 +229,42 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
     }
     _onQueryChanged(query);
     return _buildResultsAndSuggestions();
+  }
+}
+
+class _NoResults extends StatelessWidget {
+  const _NoResults();
+
+  @override
+  Widget build(BuildContext context) {
+    final textStyles = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: FadeIn(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.search_off_rounded, size: 64, color: colors.outline),
+              const SizedBox(height: 12),
+              Text(
+                'La búsqueda no generó resultados',
+                textAlign: TextAlign.center,
+                style: textStyles.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Revisa el título o el ISBN e intenta de nuevo',
+                textAlign: TextAlign.center,
+                style: textStyles.bodyMedium?.copyWith(color: colors.outline),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

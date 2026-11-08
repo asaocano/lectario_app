@@ -3,6 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lectario_app/config/router/app_router.dart';
 import 'package:lectario_app/config/theme/app_theme.dart';
+import 'package:lectario_app/presentation/shared/app_toast.dart';
 
 Future<void> main() async {
   await dotenv.load();
@@ -23,6 +24,7 @@ class MainApp extends ConsumerWidget {
       routerConfig: appRouterProvider,
       debugShowCheckedModeBanner: false,
       theme: AppTheme().getTheme(),
+      builder: (context, child) => toastHost(child ?? const SizedBox.shrink()),
     );
   }
 }

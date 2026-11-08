@@ -1,4 +1,9 @@
+import 'dart:convert';
+
 import 'package:riverpod/legacy.dart';
+import 'package:lectario_app/core/exceptions/app_exception.dart';
+import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
+import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
 import 'package:lectario_app/shared/infrastructure/services/key_value_storage_service.dart';
 import 'package:lectario_app/presentation/providers/localInfo/key_value_storage_service_provider.dart';
 
@@ -6,55 +11,101 @@ enum AuthStatus { checking, authenticated, unauthenticated }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final keyValueStorageService = ref.watch(keyValueStorageServiceProvider);
-  return AuthNotifier(keyValueStorageService: keyValueStorageService);
+  final authDatasource = ref.watch(authDatasourceProvider);
+  return AuthNotifier(
+    keyValueStorageService: keyValueStorageService,
+    authDatasource: authDatasource,
+  );
 });
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  final KeyValueStorageService keyValueStorageService;
+  static const _tokenKey = 'session_token';
 
-  AuthNotifier({required this.keyValueStorageService}) : super(AuthState()) {
+  final KeyValueStorageService keyValueStorageService;
+  final AuthDatasource authDatasource;
+
+  AuthNotifier({
+    required this.keyValueStorageService,
+    required this.authDatasource,
+  }) : super(AuthState()) {
     checkAuthStatus();
   }
 
-  /// Revisa automáticamente si hay un token guardado al iniciar la app
+  /// Revisa si hay un JWT guardado y si sigue vigente al iniciar la app.
+  ///
+  /// 1. Sin token o con `exp` vencido (revisado localmente) -> sin sesión.
+  /// 2. Con token aparentemente vigente, la API lo valida (firma y expiración)
+  ///    y devuelve uno renovado que reemplaza al guardado.
+  ///    - 401: token inválido o expirado -> se cierra la sesión.
+  ///    - Sin conexión / error del servidor: se conserva la sesión mientras
+  ///      el `exp` local siga vigente, para poder usar la app sin red.
   Future<void> checkAuthStatus() async {
     try {
-      final token = await keyValueStorageService.getValue<String>('session_token');
+      final token = await keyValueStorageService.getValue<String>(_tokenKey);
 
-      if (token == null || token.isEmpty) {
-        state = state.copyWith(authStatus: AuthStatus.unauthenticated);
+      if (token == null || token.isEmpty || _isExpired(token)) {
+        await logout();
         return;
+      }
+
+      var activeToken = token;
+      try {
+        // La API valida el token y entrega uno nuevo (sesión deslizante de 24 h)
+        activeToken = await authDatasource.refreshToken(token);
+        await keyValueStorageService.setKeyValue<String>(
+          _tokenKey,
+          activeToken,
+        );
+      } on UnauthorizedException {
+        await logout();
+        return;
+      } on AppException {
+        // Sin red o servidor caído: se confía en el exp local ya verificado
       }
 
       state = state.copyWith(
         authStatus: AuthStatus.authenticated,
-        token: token,
+        token: activeToken,
       );
     } catch (e) {
-      logout();
+      await logout();
     }
   }
 
-  /// Realiza el login, guarda el token y autentica al usuario
+  /// Inicia sesión contra la API, guarda el JWT y autentica al usuario
   Future<void> login(String identifier, String password) async {
     try {
-      // TODO: Petición POST a tu backend para iniciar sesión
-      // final response = await apiClient.post('/users/login', null, { 'identifier': identifier, 'password': password });
-      // final token = response.data['token'];
+      final token = await authDatasource.login(identifier, password);
 
-      await Future.delayed(const Duration(seconds: 1)); // Simulación de red
-      const token = 'fake_jwt_token_12345'; // Token obtenido del backend
-
-      // Guardar el token usando
-      await keyValueStorageService.setKeyValue<String>('session_token', token);
+      await keyValueStorageService.setKeyValue<String>(_tokenKey, token);
 
       state = state.copyWith(
         authStatus: AuthStatus.authenticated,
         token: token,
         errorMessage: null,
       );
+    } on UnauthorizedException {
+      await logout(errorMessage: 'Usuario o contraseña incorrectos');
+    } on NetworkException {
+      await logout(errorMessage: 'No hay conexión con el servidor');
     } catch (e) {
-      logout(errorMessage: 'Credenciales incorrectas o error de conexión');
+      await logout(errorMessage: 'Ocurrió un error al iniciar sesión');
+    }
+  }
+
+  /// Indica si el claim `exp` del JWT ya pasó. Un token ilegible se considera vencido.
+  bool _isExpired(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return true;
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      ) as Map<String, dynamic>;
+      final exp = payload['exp'];
+      if (exp is! num) return true;
+      return DateTime.now().millisecondsSinceEpoch >= exp * 1000;
+    } catch (_) {
+      return true;
     }
   }
 
