@@ -211,6 +211,9 @@ class ApiClient {
       case 409:
         return ConflictException(serverMessage);
 
+      case 429:
+        return TooManyRequestsException(serverMessage);
+
       case 500:
       case 502:
       case 503:

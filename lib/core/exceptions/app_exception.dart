@@ -28,6 +28,10 @@ class ConflictException extends AppException {
   const ConflictException([super.message]);
 }
 
+class TooManyRequestsException extends AppException {
+  const TooManyRequestsException([super.message]);
+}
+
 class ServerException extends AppException {
   const ServerException([super.message]);
 }

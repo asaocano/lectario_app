@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/enums/bookshelf_status.dart';
-import 'package:lectario_app/presentation/providers/localDatabase/local_database_provider.dart';
+import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
 import 'package:lectario_app/presentation/widgets/book_details/book_details.dart';
 
 class BookScreen extends StatelessWidget {

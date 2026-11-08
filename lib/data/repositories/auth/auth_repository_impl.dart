@@ -19,6 +19,24 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<void> forgotPassword(String email) {
+    return authDatasource.forgotPassword(email);
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) {
+    return authDatasource.resetPassword(
+      email: email,
+      code: code,
+      password: password,
+    );
+  }
+
+  @override
   Future<void> register(RegisterForm registerForm) {
     return authDatasource.register(registerForm);
   }

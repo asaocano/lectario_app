@@ -3,7 +3,7 @@ import 'package:flutter_layout_grid/flutter_layout_grid.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
-import 'package:lectario_app/presentation/providers/localDatabase/local_database_provider.dart';
+import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
 
 class BookshelfView extends ConsumerWidget {
   const BookshelfView({super.key});
@@ -16,7 +16,7 @@ class BookshelfView extends ConsumerWidget {
       appBar: AppBar(elevation: 0, backgroundColor: Colors.transparent),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.read(bookshelfProvider.notifier).loadInitialCatalogs();
+          await ref.read(bookshelfProvider.notifier).refresh();
         },
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),

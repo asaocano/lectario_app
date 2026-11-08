@@ -58,6 +58,7 @@ class PreviewBooksNotifier extends StateNotifier<PreviewBooksState> {
       );
 
       state = state.copyWith(
+        error: '',
         sections: state.sections
             .map(
               (section) => section.category.id == category.id

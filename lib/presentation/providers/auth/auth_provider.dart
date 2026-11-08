@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider;
 import 'package:riverpod/legacy.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
@@ -9,17 +10,26 @@ import 'package:lectario_app/presentation/providers/localInfo/key_value_storage_
 
 enum AuthStatus { checking, authenticated, unauthenticated }
 
-final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  final keyValueStorageService = ref.watch(keyValueStorageServiceProvider);
-  final authDatasource = ref.watch(authDatasourceProvider);
-  return AuthNotifier(
-    keyValueStorageService: keyValueStorageService,
-    authDatasource: authDatasource,
-  );
-});
+// Tipo explícito en la variable: rompe el ciclo de inferencia authProvider -> dioProvider
+final StateNotifierProvider<AuthNotifier, AuthState> authProvider =
+    StateNotifierProvider<AuthNotifier, AuthState>((ref) {
+      final keyValueStorageService = ref.watch(keyValueStorageServiceProvider);
+      final authDatasource = ref.watch(authDatasourceProvider);
+      return AuthNotifier(
+        keyValueStorageService: keyValueStorageService,
+        authDatasource: authDatasource,
+      );
+    });
+
+/// Solo el estado de autenticación (sin token ni mensajes de error): los
+/// providers que dependen de la sesión se reconstruyen únicamente cuando cambia.
+final Provider<AuthStatus> authStatusProvider = Provider<AuthStatus>(
+  (ref) => ref.watch(authProvider).authStatus,
+);
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  static const _tokenKey = 'session_token';
+  /// Clave con la que se guarda el JWT en el almacenamiento local
+  static const tokenKey = 'session_token';
 
   final KeyValueStorageService keyValueStorageService;
   final AuthDatasource authDatasource;
@@ -41,7 +51,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   ///      el `exp` local siga vigente, para poder usar la app sin red.
   Future<void> checkAuthStatus() async {
     try {
-      final token = await keyValueStorageService.getValue<String>(_tokenKey);
+      final token = await keyValueStorageService.getValue<String>(tokenKey);
 
       if (token == null || token.isEmpty || _isExpired(token)) {
         await logout();
@@ -52,10 +62,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       try {
         // La API valida el token y entrega uno nuevo (sesión deslizante de 24 h)
         activeToken = await authDatasource.refreshToken(token);
-        await keyValueStorageService.setKeyValue<String>(
-          _tokenKey,
-          activeToken,
-        );
+        await keyValueStorageService.setKeyValue<String>(tokenKey, activeToken);
       } on UnauthorizedException {
         await logout();
         return;
@@ -77,7 +84,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final token = await authDatasource.login(identifier, password);
 
-      await keyValueStorageService.setKeyValue<String>(_tokenKey, token);
+      await keyValueStorageService.setKeyValue<String>(tokenKey, token);
 
       state = state.copyWith(
         authStatus: AuthStatus.authenticated,
@@ -98,9 +105,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return true;
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      ) as Map<String, dynamic>;
+      final payload =
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+              )
+              as Map<String, dynamic>;
       final exp = payload['exp'];
       if (exp is! num) return true;
       return DateTime.now().millisecondsSinceEpoch >= exp * 1000;

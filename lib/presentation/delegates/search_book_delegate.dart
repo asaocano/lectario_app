@@ -67,14 +67,16 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
       stream: debouncedBooks.stream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircularProgressIndicator(), //TODO: Agregar mejor animación de cargando
-                SizedBox(height: 12),
-                Text('Buscando libros...'),
-              ],
+          return Center(
+            child: FadeIn(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Image.asset('assets/loaders/book.gif', height: 120),
+                  const SizedBox(height: 12),
+                  const Text('Buscando libros...'),
+                ],
+              ),
             ),
           );
         }

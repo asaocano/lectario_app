@@ -1,29 +1,44 @@
-// final localDatabaseProvider =
-
-import 'package:lectario_app/data/repositories/localDatabase/local_storage_repository_impl.dart';
+import 'package:lectario_app/core/exceptions/error_message.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
-import 'package:lectario_app/presentation/providers/localDatabase/local_storage_provider.dart';
+import 'package:lectario_app/domain/repositories/library/library_repository.dart';
+import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
+import 'package:lectario_app/presentation/providers/library/library_repository_provider.dart';
 import 'package:riverpod/legacy.dart';
 
-final bookshelfProvider = StateNotifierProvider((ref) {
-  final localStorageProvider = ref.watch(localStorageRepositoryProvider);
+/// Biblioteca del usuario (Quiero leer, Favoritos, Leídos) guardada en la BD
+/// remota a través de la API.
+///
+/// Como los datos son de cada usuario, el provider depende del estado de
+/// autenticación: al cerrar o iniciar sesión se crea un notifier nuevo, así
+/// nunca se muestra la biblioteca de otra cuenta. Solo carga con sesión activa.
+final bookshelfProvider = StateNotifierProvider<BookshelfNotifier, BookshelfState>((
+  ref,
+) {
+  final repository = ref.watch(libraryRepositoryProvider);
+  final authStatus = ref.watch(authStatusProvider);
 
-  return StorageBooksNotifier(localStorageRepository: localStorageProvider)
-    ..loadInitialCatalogs();
+  final notifier = BookshelfNotifier(repository: repository);
+  if (authStatus == AuthStatus.authenticated) {
+    notifier.loadInitialCatalogs();
+  }
+  return notifier;
 });
 
-// Cambiamos el tipo de estado al nuevo BookshelfState
-class StorageBooksNotifier extends StateNotifier<BookshelfState> {
-  final LocalStorageRepositoryImpl localStorageRepository;
+class BookshelfNotifier extends StateNotifier<BookshelfState> {
+  final LibraryRepository repository;
   final int _limit = 20; // Tamaño de la página
+  final Set<int> _loadingStatuses = {};
 
-  StorageBooksNotifier({required this.localStorageRepository})
-    : super(BookshelfState());
+  BookshelfNotifier({required this.repository}) : super(BookshelfState());
 
   Future<void> loadInitialCatalogs() async {
-    loadNextPage(1);
-    loadNextPage(2);
-    loadNextPage(3);
+    await Future.wait([loadNextPage(1), loadNextPage(2), loadNextPage(3)]);
+  }
+
+  /// Vuelve a cargar desde cero las tres secciones (pull to refresh)
+  Future<void> refresh() async {
+    state = BookshelfState();
+    await loadInitialCatalogs();
   }
 
   /// Carga la siguiente página de una categoría específica (1: WantToRead, 2: Favorites, 3: Read)
@@ -39,12 +54,28 @@ class StorageBooksNotifier extends StateNotifier<BookshelfState> {
     if (status == 2) currentPage = state.favoritesPage;
     if (status == 3) currentPage = state.readPage;
 
-    // 3. Consultar a la base de datos local con el offset correcto
-    final newBooks = await localStorageRepository.loadBooks(
-      status: status,
-      limit: _limit,
-      offset: currentPage * _limit,
-    );
+    // Evita peticiones duplicadas de la misma sección (ej: doble toque)
+    if (!_loadingStatuses.add(status)) return;
+
+    // 3. Consultar a la API con el offset correcto
+    final List<BookPreview> newBooks;
+    try {
+      newBooks = await repository.loadBooks(
+        status: status,
+        limit: _limit,
+        offset: currentPage * _limit,
+      );
+    } catch (e) {
+      _loadingStatuses.remove(status);
+      if (mounted) {
+        state = state.copyWith(
+          error: errorMessageFrom(e, fallback: 'No se pudo cargar tu biblioteca'),
+        );
+      }
+      return;
+    }
+    _loadingStatuses.remove(status);
+    if (!mounted) return;
 
     // Si vinieron menos libros que el límite, significa que es la última página
     final isLastPage = newBooks.length < _limit;
@@ -71,8 +102,22 @@ class StorageBooksNotifier extends StateNotifier<BookshelfState> {
     }
   }
 
-  /// Método modificado por si mueven un libro de categoría
+  /// Agrega, mueve o quita un libro de una categoría (1: Quiero leer, 2: Favoritos, 3: Leído).
+  /// Primero se confirma el cambio en la API y solo entonces se actualiza la UI,
+  /// así la pantalla nunca muestra algo que no se guardó.
   Future<void> toogleBook(BookPreview preview, int status) async {
+    try {
+      await repository.toogleBook(preview, status);
+    } catch (e) {
+      if (mounted) {
+        state = state.copyWith(
+          error: errorMessageFrom(e, fallback: 'No se pudo actualizar tu biblioteca'),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+
     // 1. Clonamos las listas actuales para manipularlas de forma inmutable
     List<BookPreview> want = [...state.wantToRead];
     List<BookPreview> favs = [...state.favorites];
@@ -88,24 +133,26 @@ class StorageBooksNotifier extends StateNotifier<BookshelfState> {
       isAlreadyInTargetCategory = readBooks.any((b) => b.id == preview.id);
     }
 
-    // 3. Lo eliminamos preventivamente de todas las listas
+    // 3. Lo eliminamos de todas las listas
     want.removeWhere((b) => b.id == preview.id);
     favs.removeWhere((b) => b.id == preview.id);
     readBooks.removeWhere((b) => b.id == preview.id);
 
     // 4. Si NO estaba ya en esa categoría, lo agregamos.
-    // (Si YA estaba, significa que el usuario hizo clic para desmarcarlo/quitarlo, por lo que se queda eliminado).
+    // (Si YA estaba, el usuario lo desmarcó, por lo que se queda eliminado).
     if (!isAlreadyInTargetCategory) {
       if (status == 1) want.insert(0, preview);
       if (status == 2) favs.insert(0, preview);
       if (status == 3) readBooks.insert(0, preview);
     }
 
-    // 5. Impactamos el cambio en la persistencia local (Drift)
-    await localStorageRepository.toogleBook(preview, status);
-
-    // 6. Actualizamos el estado de manera atómica
-    state = state.copyWith(wantToRead: want, favorites: favs, read: readBooks);
+    // 5. Actualizamos el estado de manera atómica
+    state = state.copyWith(
+      wantToRead: want,
+      favorites: favs,
+      read: readBooks,
+      error: '',
+    );
   }
 }
 
@@ -127,6 +174,9 @@ class BookshelfState {
 
   final bool isLoading;
 
+  /// Mensaje de error listo para mostrarse (vacío si no hay error)
+  final String error;
+
   BookshelfState({
     this.wantToRead = const [],
     this.favorites = const [],
@@ -138,6 +188,7 @@ class BookshelfState {
     this.favoritesLastPage = false,
     this.readLastPage = false,
     this.isLoading = false,
+    this.error = '',
   });
 
   BookshelfState copyWith({
@@ -151,6 +202,7 @@ class BookshelfState {
     bool? favoritesLastPage,
     bool? readLastPage,
     bool? isLoading,
+    String? error,
   }) {
     return BookshelfState(
       wantToRead: wantToRead ?? this.wantToRead,
@@ -163,6 +215,7 @@ class BookshelfState {
       favoritesLastPage: favoritesLastPage ?? this.favoritesLastPage,
       readLastPage: readLastPage ?? this.readLastPage,
       isLoading: isLoading ?? this.isLoading,
+      error: error ?? this.error,
     );
   }
 }

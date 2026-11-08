@@ -56,34 +56,46 @@ class AuthDatasourceImpl implements AuthDatasource {
   }
 
   @override
+  Future<void> forgotPassword(String email) async {
+    await apiClient.post('users/forgot-password', body: {'email': email});
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    await apiClient.post(
+      'users/reset-password',
+      body: {'email': email, 'code': code, 'password': password},
+    );
+  }
+
+  @override
   Future<void> register(RegisterForm registerForm) async {
-    try {
-      // 1. Validar el slug primero en el mismo flujo de registro para interrumpir si está en uso
-      final slugCheck = await checkSlugAvailability(registerForm.slug);
+    // 1. Validar el slug primero para interrumpir el registro si está en uso
+    final slugCheck = await checkSlugAvailability(registerForm.slug);
 
-      if (!slugCheck.isAvailable) {
-        throw Exception(
-          'El slug "${registerForm.slug}" ya está en uso. '
-          'Te sugerimos usar ${slugCheck.suggestedSlug ?? "otro diferente"}',
-        );
-      }
-
-      // 2. Si está disponible, procedemos con la petición POST de registro
-      await apiClient.post(
-        'users/register',
-        body: {
-          'firstName': registerForm.firstName,
-          'lastName': registerForm.lastName,
-          'email': registerForm.email,
-          'password': registerForm.password,
-          'slug': registerForm.slug,
-          'birthDate': registerForm.birthDate,
-        },
+    if (!slugCheck.isAvailable) {
+      throw Exception(
+        'El slug "${registerForm.slug}" ya está en uso. '
+        'Te sugerimos usar ${slugCheck.suggestedSlug ?? "otro diferente"}',
       );
-    } catch (e) {
-      // Propagamos la excepción para que el Notifier la capture y la muestre en UI
-      //TODO: Agregar manejador de errores para que si pasa algo, notificar al usuario
-      rethrow;
     }
+
+    // 2. Si está disponible, se envía el registro. Los errores (AppException)
+    // se propagan y RegisterFormNotifier.onSubmit los convierte en mensajes.
+    await apiClient.post(
+      'users/register',
+      body: {
+        'firstName': registerForm.firstName,
+        'lastName': registerForm.lastName,
+        'email': registerForm.email,
+        'password': registerForm.password,
+        'slug': registerForm.slug,
+        'birthDate': registerForm.birthDate,
+      },
+    );
   }
 }
