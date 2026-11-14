@@ -1,9 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lectario_app/domain/entities/library_activity.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
+import 'package:lectario_app/presentation/providers/profile/profile_provider.dart';
+import 'package:lectario_app/utils/time_ago.dart';
 
 class ProfileView extends ConsumerWidget {
   const ProfileView({super.key});
+
+  /// Pull to refresh: vuelve a pedir datos del usuario, métricas y actividad.
+  /// Los errores no se propagan: cada sección ya muestra su propio estado de error.
+  Future<void> _refresh(WidgetRef ref) async {
+    try {
+      await Future.wait([
+        ref.refresh(profileProvider.future),
+        ref.refresh(libraryStatsProvider.future),
+        ref.refresh(recentActivityProvider.future),
+      ]);
+    } catch (_) {}
+  }
 
   void _showSettingsSheet(BuildContext context, WidgetRef ref) {
     showModalBottomSheet(
@@ -58,8 +74,15 @@ class ProfileView extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     final textStyles = Theme.of(context).textTheme;
 
+    final profile = ref.watch(profileProvider);
+    final stats = ref.watch(libraryStatsProvider).asData?.value;
+
+    // Mientras carga (o si falla) las cifras se muestran como '-'
+    String count(int? value) => value?.toString() ?? '-';
+
+    // Al reactivar las reseñas y la meta: length: 2 y descomentar sus bloques
     return DefaultTabController(
-      length: 2,
+      length: 1,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Mi Perfil'),
@@ -70,57 +93,106 @@ class ProfileView extends ConsumerWidget {
             ),
           ],
         ),
-        body: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) {
-            return [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Column(
-                    children: [
-                      // Avatar y Nombre de Usuario
-                      CircleAvatar(
-                        radius: 50,
-                        backgroundColor: colors.primary.withAlpha(30),
-                        child: Text(
-                          'A',
-                          style: textStyles.headlineLarge?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
+        body: RefreshIndicator(
+          // Acepta el arrastre vertical tanto del encabezado como de la lista
+          // de actividad (la horizontal del TabBarView se ignora)
+          notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+          onRefresh: () => _refresh(ref),
+          child: NestedScrollView(
+            // Permite el gesto aunque el contenido sea corto
+            physics: const AlwaysScrollableScrollPhysics(),
+            headerSliverBuilder: (context, innerBoxIsScrolled) {
+              return [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20.0),
+                    child: Column(
+                      children: [
+                        // Avatar y datos del usuario (API: GET users/profile)
+                        ...profile.when(
+                          data: (user) => [
+                            CircleAvatar(
+                              radius: 50,
+                              backgroundColor: colors.primary.withAlpha(30),
+                              child: Text(
+                                user.initial,
+                                style: textStyles.headlineLarge?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              user.fullName,
+                              style: textStyles.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '@${user.slug}',
+                              style: textStyles.bodyMedium?.copyWith(
+                                color: colors.primary,
+                              ),
+                            ),
+                            if (user.createdAt != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Miembro desde ${TimeAgo.monthYear(user.createdAt!)}',
+                                style: textStyles.bodySmall?.copyWith(
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ],
+                          loading: () => [
+                            const SizedBox(
+                              height: 100,
+                              child: Center(child: CircularProgressIndicator()),
+                            ),
+                          ],
+                          error: (_, _) => [
+                            CircleAvatar(
+                              radius: 50,
+                              backgroundColor: colors.primary.withAlpha(30),
+                              child: const Icon(Icons.person_off_outlined),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text('No se pudo cargar tu perfil'),
+                            TextButton(
+                              onPressed: () => ref.invalidate(profileProvider),
+                              child: const Text('Reintentar'),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '@asaocano',
-                        style: textStyles.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Miembro desde 2023',
-                        style: textStyles.bodySmall?.copyWith(
-                          color: Colors.grey,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
+                        const SizedBox(height: 24),
 
-                      // Tarjetas de Métricas Rápidas
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          const _StatCard(
-                            title: '78',
-                            subtitle: 'Libros Leídos',
-                          ),
-                          const _StatCard(title: '15', subtitle: 'Favoritos'),
-                          const _StatCard(title: '12', subtitle: 'Reseñas'),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
+                        // Tarjetas de métricas (API: GET library/stats)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _StatCard(
+                              title: count(stats?.read),
+                              subtitle: 'Libros Leídos',
+                            ),
+                            _StatCard(
+                              title: count(stats?.favorites),
+                              subtitle: 'Favoritos',
+                            ),
+                            _StatCard(
+                              title: count(stats?.wantToRead),
+                              subtitle: 'Por leer',
+                            ),
+                            // TODO(reseñas): cuando existan las reseñas
+                            // const _StatCard(title: '12', subtitle: 'Reseñas'),
+                          ],
+                        ),
 
-                      // Barra de Progreso de Meta de Lectura Anual
+                        // TODO(meta): barra de progreso de la meta de lectura anual.
+                        // Pendiente de definir cómo funcionarán las metas.
+                        /*
+                      const SizedBox(height: 24),
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -170,29 +242,34 @@ class ProfileView extends ConsumerWidget {
                           ],
                         ),
                       ),
-                    ],
+                      */
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              // Pestañas (Tabs) fijas para Actividad y Reseñas
-              SliverPersistentHeader(
-                pinned: true,
-                delegate: _SliverAppBarDelegate(
-                  TabBar(
-                    labelColor: colors.primary,
-                    unselectedLabelColor: Colors.grey,
-                    indicatorColor: colors.primary,
-                    tabs: const [
-                      Tab(text: 'Actividad'),
-                      Tab(text: 'Reseñas'),
-                    ],
+                // Pestañas (Tabs) fijas. De momento solo Actividad.
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _SliverAppBarDelegate(
+                    TabBar(
+                      labelColor: colors.primary,
+                      unselectedLabelColor: Colors.grey,
+                      indicatorColor: colors.primary,
+                      tabs: const [
+                        Tab(text: 'Actividad'),
+                        // TODO(reseñas): Tab(text: 'Reseñas'),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ];
-          },
-          body: const TabBarView(
-            children: [_UserActivityList(), _UserReviewsList()],
+              ];
+            },
+            body: const TabBarView(
+              children: [
+                _UserActivityList(),
+                // TODO(reseñas): _UserReviewsList(),
+              ],
+            ),
           ),
         ),
       ),
@@ -273,35 +350,99 @@ class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   }
 }
 
-// Contenido de ejemplo para la pestaña de Actividad
-class _UserActivityList extends StatelessWidget {
+// Actividad: últimos 20 libros agregados a la biblioteca (API: GET library?limit=20)
+class _UserActivityList extends ConsumerWidget {
   const _UserActivityList();
 
   @override
-  Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: const EdgeInsets.all(20),
-      itemCount: 5,
-      itemBuilder: (context, index) {
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(vertical: 8),
-          leading: Container(
-            width: 45,
-            height: 65,
-            decoration: BoxDecoration(
-              color: Colors.grey.withAlpha(50),
-              borderRadius: BorderRadius.circular(8),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activity = ref.watch(recentActivityProvider);
+
+    return activity.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, _) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('No se pudo cargar tu actividad'),
+            TextButton(
+              onPressed: () => ref.invalidate(recentActivityProvider),
+              child: const Text('Reintentar'),
             ),
-            child: const Icon(Icons.book, size: 20),
-          ),
-          title: Text('Fahrenheit 451 (Edición #${index + 1})'),
-          subtitle: const Text('Agregado a tus libros leídos • Hace 2 días'),
+          ],
+        ),
+      ),
+      data: (items) {
+        if (items.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                'Aún no tienes actividad. Agrega libros a tu biblioteca y aparecerán aquí.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey),
+              ),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          itemCount: items.length,
+          itemBuilder: (context, index) => _ActivityTile(item: items[index]),
         );
       },
     );
   }
 }
 
+class _ActivityTile extends StatelessWidget {
+  final LibraryActivity item;
+
+  const _ActivityTile({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = item.book.coverUrl;
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      onTap: () => context.push('/home/0/book/', extra: item.book),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: 45,
+          height: 65,
+          child: cover == null
+              ? Container(
+                  color: Colors.grey.withAlpha(50),
+                  child: const Icon(Icons.book, size: 20),
+                )
+              : Image.network(
+                  cover,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Container(
+                    color: Colors.grey.withAlpha(50),
+                    child: const Icon(Icons.book, size: 20),
+                  ),
+                ),
+        ),
+      ),
+      title: Text(
+        item.book.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        'Agregado a "${item.statusName}" • ${TimeAgo.since(item.createdAt)}',
+      ),
+    );
+  }
+}
+
+// TODO(reseñas): pestaña de reseñas, comentada hasta definir la funcionalidad.
+/*
 // Contenido de ejemplo para la pestaña de Reseñas
 class _UserReviewsList extends StatelessWidget {
   const _UserReviewsList();
@@ -342,3 +483,4 @@ class _UserReviewsList extends StatelessWidget {
     );
   }
 }
+*/

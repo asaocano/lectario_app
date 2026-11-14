@@ -1,6 +1,7 @@
 import 'package:formz/formz.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/data/datasources/auth/auth_datasource_impl.dart';
+import 'package:lectario_app/domain/entities/pending_registration.dart';
 import 'package:lectario_app/domain/entities/register_form.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
 import 'package:lectario_app/shared/infrastructure/inputs/inputs.dart';
@@ -103,11 +104,14 @@ class RegisterFormNotifier extends StateNotifier<RegisterFormState> {
     }
   }
 
-  /// Método de registro que interrumpe el proceso si detecta que el slug está en uso
-  /// Retorna `null` si el registro fue exitoso, o el mensaje de error a mostrar.
-  Future<String?> onSubmit() async {
+  /// Método de registro que interrumpe el proceso si detecta que el slug está en uso.
+  /// Si la API crea el preregistro devuelve `pending` (hay que confirmar el correo con
+  /// el código recibido); si no, `error` trae el mensaje a mostrar.
+  Future<({String? error, PendingRegistration? pending})> onSubmit() async {
     _validateForm();
-    if (!state.isValid) return 'Revisa los campos del formulario';
+    if (!state.isValid) {
+      return (error: 'Revisa los campos del formulario', pending: null);
+    }
 
     state = state.copyWith(isPosting: true, slugErrorMsg: null);
 
@@ -123,22 +127,25 @@ class RegisterFormNotifier extends StateNotifier<RegisterFormState> {
         birthDate: state.birthDate,
       );
 
-      await authDatasource.register(formModel);
-      
+      final pending = await authDatasource.register(formModel);
+
       state = state.copyWith(isPosting: false);
-      return null;
+      return (error: null, pending: pending);
     } on NetworkException {
       state = state.copyWith(isPosting: false);
-      return 'No hay conexión con el servidor';
+      return (error: 'No hay conexión con el servidor', pending: null);
     } on AppException catch (e) {
       // Ej: correo ya registrado (409) o validaciones del API (400)
       state = state.copyWith(isPosting: false);
-      return e.message ?? 'No se pudo completar el registro';
+      return (
+        error: e.message ?? 'No se pudo completar el registro',
+        pending: null,
+      );
     } catch (e) {
       // Interrumpe el flujo y muestra el mensaje del datasource (ej: slug en uso)
       final message = e.toString().replaceAll('Exception: ', '');
       state = state.copyWith(isPosting: false, slugErrorMsg: message);
-      return message;
+      return (error: message, pending: null);
     }
   }
 }

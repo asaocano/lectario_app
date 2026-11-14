@@ -9,6 +9,8 @@ import 'package:lectario_app/presentation/screens/reset_password_screen.dart';
 import 'package:lectario_app/presentation/screens/login_screen.dart';
 import 'package:lectario_app/presentation/screens/register_screen.dart';
 import 'package:lectario_app/presentation/screens/splash_screen.dart';
+import 'package:lectario_app/presentation/screens/verify_email_screen.dart';
+import 'package:lectario_app/domain/entities/pending_registration.dart';
 
 final goRouterProvider = Provider((ref) {
   final goRouterNotifier = ref.read(goRouterNotifierProvider);
@@ -22,6 +24,7 @@ final goRouterProvider = Provider((ref) {
       final isLoggingInOrRegistering =
           state.matchedLocation == '/login' ||
           state.matchedLocation == '/register' ||
+          state.matchedLocation == '/verify-email' ||
           state.matchedLocation == '/forgot-password' ||
           state.matchedLocation == '/reset-password';
       final isSplash = state.matchedLocation == '/splash';
@@ -90,6 +93,15 @@ final goRouterProvider = Provider((ref) {
         path: '/register',
         name: 'register-screen',
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/verify-email',
+        name: VerifyEmailScreen.name,
+        // Sin datos del preregistro (p. ej. recarga en web) no hay nada que confirmar
+        redirect: (context, state) =>
+            state.extra is PendingRegistration ? null : '/register',
+        builder: (context, state) =>
+            VerifyEmailScreen(pending: state.extra as PendingRegistration),
       ),
       //Ruta defecto: primera vista
       GoRoute(path: '/', redirect: (context, state) => '/home/0'),

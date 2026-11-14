@@ -122,9 +122,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> logout({String? errorMessage}) async {
     await keyValueStorageService.removeKey('session_token');
 
-    state = state.copyWith(
+    // Se crea un estado nuevo: copyWith no permite poner el token en null
+    state = AuthState(
       authStatus: AuthStatus.unauthenticated,
-      token: null,
       errorMessage: errorMessage,
     );
   }

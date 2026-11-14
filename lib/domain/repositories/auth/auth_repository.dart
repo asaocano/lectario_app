@@ -1,4 +1,6 @@
+import 'package:lectario_app/domain/entities/user_profile.dart';
 import 'package:lectario_app/domain/entities/register_form.dart';
+import 'package:lectario_app/domain/entities/pending_registration.dart';
 
 abstract class AuthRepository {
   /// Inicia sesión con correo o slug y devuelve el JWT emitido por la API.
@@ -17,6 +19,17 @@ abstract class AuthRepository {
     required String password,
   });
 
-  Future<void> register(RegisterForm registerForm);
+  /// Datos del usuario de la sesión actual (requiere sesión activa).
+  Future<UserProfile> getProfile();
+
+  /// Crea un preregistro y envía un código de confirmación al correo.
+  Future<PendingRegistration> register(RegisterForm registerForm);
+
+  /// Confirma el correo con el código recibido y activa la cuenta.
+  Future<void> verifyEmail({required int userId, required String code});
+
+  /// Pide un nuevo código de confirmación para un preregistro.
+  Future<void> resendVerification(int userId);
+
   Future<({bool isAvailable, String? suggestedSlug})> checkSlugAvailability(String slug);
 }

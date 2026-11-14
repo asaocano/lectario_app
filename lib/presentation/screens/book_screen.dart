@@ -196,7 +196,7 @@ class _CustomSliverAppBar extends ConsumerWidget {
                     children: [
                       // TEXTO DEL TÍTULO PRINCIPAL
                       Text(
-                        preview.title ?? 'Sin título',
+                        preview.title,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontFamily:
@@ -216,7 +216,7 @@ class _CustomSliverAppBar extends ConsumerWidget {
                       ), // Separación controlada entre el título y el autor.
                       // TEXTO DEL NOMBRE DEL AUTOR
                       Text(
-                        preview.author ?? 'Autor desconocido',
+                        preview.author,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 16,
@@ -266,15 +266,21 @@ class _BookActions extends ConsumerWidget {
     final bookshelfState = ref.watch(bookshelfProvider);
     final bookshelfNotifier = ref.read(bookshelfProvider.notifier);
 
-    final isInWant = bookshelfState.wantToRead.any(
-      (book) => book.id == preview.id,
-    );
-    final isFavorite = bookshelfState.favorites.any(
-      (book) => book.id == preview.id,
-    );
-    final isRead = bookshelfState.read.any(
-      (book) => book.id == preview.id,
-    );
+    // Primero lo que ya está cargado en las listas; si el libro no aparece ahí
+    // (las listas están paginadas) se usa el estatus que reporta la API
+    int? localStatus() {
+      if (bookshelfState.wantToRead.any((b) => b.id == preview.id)) return 1;
+      if (bookshelfState.favorites.any((b) => b.id == preview.id)) return 2;
+      if (bookshelfState.read.any((b) => b.id == preview.id)) return 3;
+      return null;
+    }
+
+    final status =
+        localStatus() ?? ref.watch(bookLibraryStatusProvider(preview.id)).value;
+
+    final isInWant = status == BookshelfStatus.wantToRead.value;
+    final isFavorite = status == BookshelfStatus.favorite.value;
+    final isRead = status == BookshelfStatus.read.value;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),

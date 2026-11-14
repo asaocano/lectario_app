@@ -3,6 +3,8 @@ import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/repositories/library/library_repository.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
 import 'package:lectario_app/presentation/providers/library/library_repository_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show FutureProvider, Provider;
 import 'package:riverpod/legacy.dart';
 
 /// Biblioteca del usuario (Quiero leer, Favoritos, Leídos) guardada en la BD
@@ -23,6 +25,13 @@ final bookshelfProvider = StateNotifierProvider<BookshelfNotifier, BookshelfStat
   }
   return notifier;
 });
+
+/// Se incrementa cada vez que el usuario agrega, mueve o quita un libro.
+/// Permite que otras pantallas (ej: perfil) recarguen sus datos solo cuando
+/// la biblioteca realmente cambió.
+final Provider<int> libraryRevisionProvider = Provider<int>(
+  (ref) => ref.watch(bookshelfProvider).revision,
+);
 
 class BookshelfNotifier extends StateNotifier<BookshelfState> {
   final LibraryRepository repository;
@@ -103,11 +112,14 @@ class BookshelfNotifier extends StateNotifier<BookshelfState> {
   }
 
   /// Agrega, mueve o quita un libro de una categoría (1: Quiero leer, 2: Favoritos, 3: Leído).
-  /// Primero se confirma el cambio en la API y solo entonces se actualiza la UI,
-  /// así la pantalla nunca muestra algo que no se guardó.
+  ///
+  /// Primero se confirma el cambio en la API y la UI se actualiza con el estatus
+  /// que la API reporta, no con lo que las listas cargadas sugieren: un libro
+  /// puede estar en la biblioteca sin estar en la primera página cargada.
   Future<void> toogleBook(BookPreview preview, int status) async {
+    final int? resultingStatus;
     try {
-      await repository.toogleBook(preview, status);
+      resultingStatus = await repository.toogleBook(preview, status);
     } catch (e) {
       if (mounted) {
         state = state.copyWith(
@@ -118,40 +130,24 @@ class BookshelfNotifier extends StateNotifier<BookshelfState> {
     }
     if (!mounted) return;
 
-    // 1. Clonamos las listas actuales para manipularlas de forma inmutable
-    List<BookPreview> want = [...state.wantToRead];
-    List<BookPreview> favs = [...state.favorites];
-    List<BookPreview> readBooks = [...state.read];
+    // Se quita de todas las listas y se inserta (al inicio) donde quedó
+    List<BookPreview> without(List<BookPreview> list) =>
+        list.where((b) => b.id != preview.id).toList();
 
-    // 2. Verificamos si el libro ya se encontraba exactamente en la categoría seleccionada
-    bool isAlreadyInTargetCategory = false;
-    if (status == 1) {
-      isAlreadyInTargetCategory = want.any((b) => b.id == preview.id);
-    } else if (status == 2) {
-      isAlreadyInTargetCategory = favs.any((b) => b.id == preview.id);
-    } else if (status == 3) {
-      isAlreadyInTargetCategory = readBooks.any((b) => b.id == preview.id);
-    }
+    final want = without(state.wantToRead);
+    final favs = without(state.favorites);
+    final readBooks = without(state.read);
 
-    // 3. Lo eliminamos de todas las listas
-    want.removeWhere((b) => b.id == preview.id);
-    favs.removeWhere((b) => b.id == preview.id);
-    readBooks.removeWhere((b) => b.id == preview.id);
+    if (resultingStatus == 1) want.insert(0, preview);
+    if (resultingStatus == 2) favs.insert(0, preview);
+    if (resultingStatus == 3) readBooks.insert(0, preview);
 
-    // 4. Si NO estaba ya en esa categoría, lo agregamos.
-    // (Si YA estaba, el usuario lo desmarcó, por lo que se queda eliminado).
-    if (!isAlreadyInTargetCategory) {
-      if (status == 1) want.insert(0, preview);
-      if (status == 2) favs.insert(0, preview);
-      if (status == 3) readBooks.insert(0, preview);
-    }
-
-    // 5. Actualizamos el estado de manera atómica
     state = state.copyWith(
       wantToRead: want,
       favorites: favs,
       read: readBooks,
       error: '',
+      revision: state.revision + 1,
     );
   }
 }
@@ -177,6 +173,9 @@ class BookshelfState {
   /// Mensaje de error listo para mostrarse (vacío si no hay error)
   final String error;
 
+  /// Contador de cambios hechos a la biblioteca (ver [libraryRevisionProvider])
+  final int revision;
+
   BookshelfState({
     this.wantToRead = const [],
     this.favorites = const [],
@@ -189,6 +188,7 @@ class BookshelfState {
     this.readLastPage = false,
     this.isLoading = false,
     this.error = '',
+    this.revision = 0,
   });
 
   BookshelfState copyWith({
@@ -203,6 +203,7 @@ class BookshelfState {
     bool? readLastPage,
     bool? isLoading,
     String? error,
+    int? revision,
   }) {
     return BookshelfState(
       wantToRead: wantToRead ?? this.wantToRead,
@@ -216,6 +217,17 @@ class BookshelfState {
       readLastPage: readLastPage ?? this.readLastPage,
       isLoading: isLoading ?? this.isLoading,
       error: error ?? this.error,
+      revision: revision ?? this.revision,
     );
   }
 }
+
+/// Estatus actual de un libro según la API (`null` si no está en la biblioteca).
+/// Sirve para mostrar el estado correcto aunque el libro no esté en las listas
+/// cargadas (que están paginadas). Se recarga cuando cambia la biblioteca.
+final bookLibraryStatusProvider = FutureProvider.autoDispose
+    .family<int?, String>((ref, bookId) {
+      ref.watch(authStatusProvider);
+      ref.watch(libraryRevisionProvider);
+      return ref.watch(libraryRepositoryProvider).getBookStatus(bookId);
+    });

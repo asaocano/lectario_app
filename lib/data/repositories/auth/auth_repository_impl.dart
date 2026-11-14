@@ -1,6 +1,8 @@
+import 'package:lectario_app/domain/entities/user_profile.dart';
 
 import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
 import 'package:lectario_app/domain/entities/register_form.dart';
+import 'package:lectario_app/domain/entities/pending_registration.dart';
 import 'package:lectario_app/domain/repositories/auth/auth_repository.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
@@ -37,8 +39,23 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<void> register(RegisterForm registerForm) {
+  Future<UserProfile> getProfile() {
+    return authDatasource.getProfile();
+  }
+
+  @override
+  Future<PendingRegistration> register(RegisterForm registerForm) {
     return authDatasource.register(registerForm);
+  }
+
+  @override
+  Future<void> verifyEmail({required int userId, required String code}) {
+    return authDatasource.verifyEmail(userId: userId, code: code);
+  }
+
+  @override
+  Future<void> resendVerification(int userId) {
+    return authDatasource.resendVerification(userId);
   }
 
   @override

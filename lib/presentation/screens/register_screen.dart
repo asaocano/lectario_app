@@ -254,15 +254,15 @@ class RegisterScreen extends ConsumerWidget {
                   onPressed: registerForm.isPosting
                       ? null
                       : () async {
-                          final error = await notifier.onSubmit();
-                          if (error != null) {
-                            AppToast.error(error);
+                          final result = await notifier.onSubmit();
+                          if (result.error != null) {
+                            AppToast.error(result.error!);
                             return;
                           }
-                          AppToast.success(
-                            'Cuenta creada. Ya puedes iniciar sesión',
-                          );
-                          if (context.mounted) context.go('/login');
+                          // El registro se completa al confirmar el correo con el código
+                          if (context.mounted) {
+                            context.push('/verify-email', extra: result.pending);
+                          }
                         },
                   child: registerForm.isPosting
                       ? const SizedBox(

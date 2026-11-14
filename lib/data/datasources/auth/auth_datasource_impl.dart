@@ -1,7 +1,9 @@
+import 'package:lectario_app/domain/entities/user_profile.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/core/network/api_client.dart';
 import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
 import 'package:lectario_app/domain/entities/register_form.dart';
+import 'package:lectario_app/domain/entities/pending_registration.dart';
 
 class AuthDatasourceImpl implements AuthDatasource {
   final ApiClient apiClient;
@@ -73,7 +75,22 @@ class AuthDatasourceImpl implements AuthDatasource {
   }
 
   @override
-  Future<void> register(RegisterForm registerForm) async {
+  Future<UserProfile> getProfile() async {
+    final response = await apiClient.get('users/profile');
+    final user = response.data['user'] as Map<String, dynamic>;
+
+    return UserProfile(
+      id: user['id'] as int,
+      firstName: user['firstName'] as String? ?? '',
+      lastName: user['lastName'] as String? ?? '',
+      email: user['email'] as String? ?? '',
+      slug: user['slug'] as String? ?? '',
+      createdAt: DateTime.tryParse('${user['createdAt']}')?.toLocal(),
+    );
+  }
+
+  @override
+  Future<PendingRegistration> register(RegisterForm registerForm) async {
     // 1. Validar el slug primero para interrumpir el registro si está en uso
     final slugCheck = await checkSlugAvailability(registerForm.slug);
 
@@ -86,7 +103,7 @@ class AuthDatasourceImpl implements AuthDatasource {
 
     // 2. Si está disponible, se envía el registro. Los errores (AppException)
     // se propagan y RegisterFormNotifier.onSubmit los convierte en mensajes.
-    await apiClient.post(
+    final response = await apiClient.post(
       'users/register',
       body: {
         'firstName': registerForm.firstName,
@@ -97,5 +114,29 @@ class AuthDatasourceImpl implements AuthDatasource {
         'birthDate': registerForm.birthDate,
       },
     );
+
+    final data = response.data;
+    final userId = data['userId'] as int?;
+    if (userId == null) throw const UnknownException();
+
+    return PendingRegistration(
+      userId: userId,
+      email: data['email'] as String? ?? registerForm.email,
+      codeSent: data['codeSent'] as bool? ?? true,
+      retryAfterSeconds: data['retryAfterSeconds'] as int? ?? 0,
+    );
+  }
+
+  @override
+  Future<void> verifyEmail({required int userId, required String code}) async {
+    await apiClient.post(
+      'users/verify-email',
+      body: {'userId': userId, 'code': code},
+    );
+  }
+
+  @override
+  Future<void> resendVerification(int userId) async {
+    await apiClient.post('users/resend-verification', body: {'userId': userId});
   }
 }
