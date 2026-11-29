@@ -1,22 +1,29 @@
-import 'package:lectario_app/core/exceptions/app_exception.dart';
+import 'package:lectario_app/core/errors/error_handler.dart';
+import 'package:lectario_app/core/errors/failure.dart';
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'package:lectario_app/domain/entities/author.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/repositories/authors/authors_repository.dart';
 import 'package:lectario_app/presentation/providers/authors/authors_repository_provider.dart';
-import 'package:lectario_app/utils/utils.dart';
 import 'package:riverpod/legacy.dart';
 
 final authorsProvider = StateNotifierProvider<AuthorNotifier, AuthorState>((
   ref,
 ) {
   final authorRepository = ref.watch(authorsRepositoryProvider);
-  return AuthorNotifier(repository: authorRepository);
+  return AuthorNotifier(
+    repository: authorRepository,
+    errorHandler: ref.watch(errorHandlerProvider),
+  );
 });
 
 class AuthorNotifier extends StateNotifier<AuthorState> {
   final AuthorsRepository repository;
 
-  AuthorNotifier({required this.repository}) : super(AuthorState());
+  final ErrorHandler errorHandler;
+
+  AuthorNotifier({required this.repository, required this.errorHandler})
+    : super(AuthorState());
 
   /// Carga el autor y sus libros, descartando los del autor anterior.
   Future<void> load(int? authorId) async {
@@ -30,28 +37,44 @@ class AuthorNotifier extends StateNotifier<AuthorState> {
   }
 
   Future<void> loadAuthor(int authorId) async {
-    try {
-      state = state.copyWith(isLoading: true);
+    state = state.copyWith(isLoading: true);
 
-      final author = await repository.getAuthorById(authorId);
+    final result = await repository.getAuthorById(authorId);
+    if (!mounted) return;
 
-      state = state.copyWith(author: author, isLoading: false);
-    } on AppException catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: Utils.transformErrorMsg(e),
-      );
-    }
+    result.fold(
+      (failure) => _fail(
+        failure,
+        fallback: 'No se pudo cargar la información del autor',
+      ),
+      (author) => state = state.copyWith(author: author, isLoading: false),
+    );
   }
 
   Future<void> loadAuthorBooks(int authorId) async {
-    try {
-      final books = await repository.getBooksByAuthor(authorId);
+    final result = await repository.getBooksByAuthor(authorId);
+    if (!mounted) return;
 
-      state = state.copyWith(authorBooks: books);
-    } on AppException catch (e) {
-      state = state.copyWith(error: Utils.transformErrorMsg(e));
-    }
+    result.fold(
+      (failure) => _fail(
+        failure,
+        fallback: 'No se pudieron cargar más libros del autor',
+        isLoading: state.isLoading,
+      ),
+      (books) => state = state.copyWith(authorBooks: books),
+    );
+  }
+
+  void _fail(
+    Failure failure, {
+    required String fallback,
+    bool isLoading = false,
+  }) {
+    state = state.copyWith(
+      isLoading: isLoading,
+      error: failure.messageOr(fallback),
+    );
+    errorHandler.report(failure, fallback: fallback);
   }
 
   void resetState() {

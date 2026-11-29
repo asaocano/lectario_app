@@ -1,10 +1,10 @@
+import 'package:lectario_app/core/errors/error_handler.dart';
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'package:lectario_app/config/constants/book_categories.dart';
-import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/domain/entities/book_category.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/repositories/books/books_repository.dart';
 import 'package:lectario_app/presentation/providers/books/books_repository_provider.dart';
-import 'package:lectario_app/utils/utils.dart';
 import 'package:riverpod/legacy.dart';
 
 /// Provider encargado de administrar el catálogo principal de libros.
@@ -16,8 +16,10 @@ final previewBooksProvider =
     StateNotifierProvider<PreviewBooksNotifier, PreviewBooksState>((ref) {
       final previewBooksRepository = ref.watch(booksRepositoryProvider);
 
-      return PreviewBooksNotifier(repository: previewBooksRepository)
-        ..loadInitialCatalogs();
+      return PreviewBooksNotifier(
+        repository: previewBooksRepository,
+        errorHandler: ref.watch(errorHandlerProvider),
+      )..loadInitialCatalogs();
     });
 
 /// Gestiona el estado del catálogo de libros mostrado en la aplicación.
@@ -29,9 +31,12 @@ class PreviewBooksNotifier extends StateNotifier<PreviewBooksState> {
   /// Repositorio utilizado para obtener los libros.
   final BooksRepository repository;
 
+  /// Avisa al usuario cuando una petición falla.
+  final ErrorHandler errorHandler;
+
   /// Crea un nuevo notifier inicializando una sección vacía para cada
   /// categoría definida en [BookCategories].
-  PreviewBooksNotifier({required this.repository})
+  PreviewBooksNotifier({required this.repository, required this.errorHandler})
     : super(
         PreviewBooksState(
           sections: BookCategories.values
@@ -52,56 +57,54 @@ class PreviewBooksNotifier extends StateNotifier<PreviewBooksState> {
   /// Si ocurre un error, se almacena un mensaje listo para mostrarse
   /// en la interfaz y la sección vuelve a estado no cargando.
   Future<void> loadCategory({required BookCategory category}) async {
-    try {
-      BookSection section = state.sections.firstWhere(
-        (section) => section.category == category,
-      );
+    final section = state.sections.firstWhere(
+      (section) => section.category == category,
+    );
 
-      state = state.copyWith(
-        error: '',
-        sections: state.sections
-            .map(
-              (section) => section.category.id == category.id
-                  ? section.copyWith(isLoading: true)
-                  : section,
-            )
-            .toList(),
-      );
+    state = state.copyWith(
+      error: '',
+      sections: _updateSection(category, (s) => s.copyWith(isLoading: true)),
+    );
 
-      final limit = 20;
-      final page = section.page;
-      final offset = limit * page;
+    const limit = 20;
+    final offset = limit * section.page;
 
-      final newBooks = await repository.getBooksByCategory(
-        category,
-        limit,
-        offset,
-      );
+    final result = await repository.getBooksByCategory(category, limit, offset);
+    if (!mounted) return;
 
-      final updateSections = state.sections.map(
-        (section) => section.category.id == category.id
-            ? section.copyWith(
-                books: [...section.books, ...newBooks],
-                page: section.page + 1,
-                isLoading: false,
-              )
-            : section,
-      );
-
-      state = state.copyWith(sections: updateSections.toList());
-    } on AppException catch (ex) {
-      state = state.copyWith(
-        error: Utils.transformErrorMsg(ex),
-        sections: state.sections
-            .map(
-              (section) => section.category.id == category.id
-                  ? section.copyWith(isLoading: false)
-                  : section,
-            )
-            .toList(),
-      );
-    }
+    result.fold(
+      (failure) {
+        final fallback =
+            'No se pudieron cargar los libros de ${category.title}';
+        state = state.copyWith(
+          error: failure.messageOr(fallback),
+          sections: _updateSection(
+            category,
+            (s) => s.copyWith(isLoading: false),
+          ),
+        );
+        errorHandler.report(failure, fallback: fallback);
+      },
+      (newBooks) => state = state.copyWith(
+        sections: _updateSection(
+          category,
+          (s) => s.copyWith(
+            books: [...s.books, ...newBooks],
+            page: s.page + 1,
+            isLoading: false,
+          ),
+        ),
+      ),
+    );
   }
+
+  /// Secciones actuales aplicando [update] a la de [category].
+  List<BookSection> _updateSection(
+    BookCategory category,
+    BookSection Function(BookSection section) update,
+  ) => state.sections
+      .map((s) => s.category.id == category.id ? update(s) : s)
+      .toList();
 
   /// Carga simultáneamente las categorías iniciales del catálogo.
   ///

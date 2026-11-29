@@ -1,3 +1,7 @@
+import 'package:lectario_app/core/either/either.dart';
+import 'package:lectario_app/core/errors/error_handler.dart';
+import 'package:lectario_app/core/errors/failure.dart';
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/presentation/providers/books/books_repository_provider.dart';
@@ -10,30 +14,43 @@ final searchedBooksProvider =
       final bookRepository = ref.read(booksRepositoryProvider);
       return SearchBooksNotifier(
         searchBooks: bookRepository.getBooksByQuery,
+        errorHandler: ref.read(errorHandlerProvider),
         ref: ref,
       );
     });
 
-typedef SearchBooksCallback = Future<List<BookPreview>> Function(String query);
+typedef SearchBooksCallback = Result<List<BookPreview>> Function(String query);
 
 class SearchBooksNotifier extends StateNotifier<List<BookPreview>> {
   final SearchBooksCallback searchBooks;
+  final ErrorHandler errorHandler;
   final Ref ref;
 
-  SearchBooksNotifier({required this.searchBooks, required this.ref})
-    : super([]);
+  SearchBooksNotifier({
+    required this.searchBooks,
+    required this.errorHandler,
+    required this.ref,
+  }) : super([]);
 
-  Future<List<BookPreview>> searchBooksByQuery(String query) async {
+  Result<List<BookPreview>> searchBooksByQuery(String query) async {
     if (query.isEmpty) {
       ref.read(searchQueryProvider.notifier).update((state) => "");
       state = [];
-      return [];
+      return const Right([]);
     }
 
-    final List<BookPreview> books = await searchBooks(query);
-    ref.read(searchQueryProvider.notifier).update((state) => query);
+    final result = await searchBooks(query);
 
-    state = books;
-    return books;
+    result.fold(
+      (failure) => errorHandler.report(
+        failure,
+        fallback: 'No se pudo completar la búsqueda',
+      ),
+      (books) {
+        ref.read(searchQueryProvider.notifier).update((state) => query);
+        state = books;
+      },
+    );
+    return result;
   }
 }

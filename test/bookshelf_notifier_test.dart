@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lectario_app/core/either/either.dart';
+import 'package:lectario_app/core/errors/error_handler.dart';
+import 'package:lectario_app/core/errors/failure.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/entities/library_activity.dart';
@@ -16,45 +19,50 @@ class FakeLibrary implements LibraryRepository {
   int loadCalls = 0;
 
   @override
-  Future<List<BookPreview>> loadBooks({int limit = 10, int offset = 0, int status = 1}) async {
+  Result<List<BookPreview>> loadBooks({int limit = 10, int offset = 0, int status = 1}) async {
     loadCalls++;
-    if (loadError != null) throw loadError!;
+    if (loadError != null) return Left(Failure(loadError!));
     final all = server[status]!;
-    return all.skip(offset).take(limit).toList();
+    return Right(all.skip(offset).take(limit).toList());
   }
 
   /// Estatus real de cada libro en el "servidor" (id -> estatus)
   final Map<int, int> statusById = {};
 
   @override
-  Future<int?> toogleBook(BookPreview preview, int status) async {
-    if (toggleError != null) throw toggleError!;
+  Result<int?> toogleBook(BookPreview preview, int status) async {
+    if (toggleError != null) return Left(Failure(toggleError!));
     // Misma lógica que la API: mismo estatus quita, otro estatus mueve
     if (statusById[preview.id] == status) {
       statusById.remove(preview.id);
-      return null;
+      return const Right(null);
     }
     statusById[preview.id] = status;
-    return status;
+    return Right(status);
   }
 
   @override
-  Future<int?> getBookStatus(int bookId) async => statusById[bookId];
+  Result<int?> getBookStatus(int bookId) async => Right(statusById[bookId]);
 
   @override
-  Future<LibraryStats> getStats() async => const LibraryStats();
+  Result<LibraryStats> getStats() async => const Right(LibraryStats());
 
   @override
-  Future<List<LibraryActivity>> loadRecentActivity({int limit = 20}) async => [];
+  Result<List<LibraryActivity>> loadRecentActivity({int limit = 20}) async => const Right([]);
 }
 
 void main() {
   late FakeLibrary repo;
   late BookshelfNotifier notifier;
+  late List<String> toasts;
 
   setUp(() {
     repo = FakeLibrary();
-    notifier = BookshelfNotifier(repository: repo);
+    toasts = [];
+    notifier = BookshelfNotifier(
+      repository: repo,
+      errorHandler: ErrorHandler(showToast: (message, _) => toasts.add(message)),
+    );
   });
 
   test('paginación: última página cuando vienen menos libros que el límite', () async {
@@ -124,6 +132,7 @@ void main() {
     expect(notifier.state.wantToRead, isEmpty);
     expect(notifier.state.revision, 0);
     expect(notifier.state.error, 'No hay conexión con el servidor');
+    expect(toasts, ['No hay conexión con el servidor']);
   });
 
   test('error de carga: se informa y no marca la sección como terminada', () async {

@@ -27,12 +27,12 @@ enum ToastType { success, error, warning, info }
 class AppToast {
   AppToast._();
 
-  static void success(String message) => _show(message, ToastType.success);
-  static void error(String message) => _show(message, ToastType.error);
-  static void warning(String message) => _show(message, ToastType.warning);
-  static void info(String message) => _show(message, ToastType.info);
+  static void success(String message) => show(message, ToastType.success);
+  static void error(String message) => show(message, ToastType.error);
+  static void warning(String message) => show(message, ToastType.warning);
+  static void info(String message) => show(message, ToastType.info);
 
-  static void _show(String message, ToastType type) {
+  static void show(String message, ToastType type) {
     final overlayContext = toastHostKey.currentContext;
     if (overlayContext == null) return;
 

@@ -1,7 +1,7 @@
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lectario_app/core/exceptions/error_message.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
 import 'package:lectario_app/presentation/shared/app_toast.dart';
 
@@ -38,18 +38,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
 
-    try {
-      await ref.read(authDatasourceProvider).forgotPassword(email);
-      if (!mounted) return;
-      AppToast.info('Si el correo está registrado, recibirás un código');
-      context.push('/reset-password', extra: email);
-    } catch (e) {
-      AppToast.error(
-        errorMessageFrom(e, fallback: 'No se pudo enviar el código'),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    final result = await ref.read(authRepositoryProvider).forgotPassword(email);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    result.fold(
+      (failure) => ref
+          .read(errorHandlerProvider)
+          .report(failure, fallback: 'No se pudo enviar el código'),
+      (_) {
+        AppToast.info('Si el correo está registrado, recibirás un código');
+        context.push('/reset-password', extra: email);
+      },
+    );
   }
 
   @override

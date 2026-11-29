@@ -1,3 +1,4 @@
+import 'package:lectario_app/core/errors/failure.dart';
 import 'dart:async';
 
 import 'package:animate_do/animate_do.dart';
@@ -7,7 +8,7 @@ import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/presentation/screens/barcode_scanner_screen.dart';
 import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
-typedef SearchBooksCallback = Future<List<BookPreview>> Function(String query);
+typedef SearchBooksCallback = Result<List<BookPreview>> Function(String query);
 
 class SearchBookDelegate extends SearchDelegate<BookPreview?> {
   String _lastSavedQuery = '';
@@ -37,18 +38,14 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
     }
 
     _debounceTimer = Timer(const Duration(milliseconds: 500), () async {
-      try {
-        final books = await searchBooks(query);
-        if (debouncedBooks.isClosed || isLoadingStream.isClosed) return;
-        _isLoading = false;
+      final result = await searchBooks(query);
+      if (debouncedBooks.isClosed || isLoadingStream.isClosed) return;
+      _isLoading = false;
+      result.fold(debouncedBooks.addError, (books) {
         debouncedBooks.add(books);
         initialBooks = books;
-      } catch (e) {
-        if (debouncedBooks.isClosed || isLoadingStream.isClosed) return;
-        _isLoading = false;
-        debouncedBooks.addError(e);
-      }
-      if (!isLoadingStream.isClosed) isLoadingStream.add(false);
+      });
+      isLoadingStream.add(false);
     });
   }
 
@@ -82,7 +79,9 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
         }
 
         if (snapshot.hasError) {
-          final isNetworkError = snapshot.error is NetworkException;
+          final error = snapshot.error;
+          final isNetworkError =
+              error is Failure && error.cause is NetworkException;
           return Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),

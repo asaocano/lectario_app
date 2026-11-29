@@ -95,7 +95,7 @@ class AuthDatasourceImpl implements AuthDatasource {
     final slugCheck = await checkSlugAvailability(registerForm.slug);
 
     if (!slugCheck.isAvailable) {
-      throw Exception(
+      throw SlugTakenException(
         'El slug "${registerForm.slug}" ya está en uso. '
         'Te sugerimos usar ${slugCheck.suggestedSlug ?? "otro diferente"}',
       );

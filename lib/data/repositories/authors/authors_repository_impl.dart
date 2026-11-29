@@ -1,3 +1,4 @@
+import 'package:lectario_app/core/errors/failure.dart';
 import 'package:lectario_app/data/datasources/authors/authors_datasource_impl.dart';
 import 'package:lectario_app/domain/entities/author.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
@@ -9,12 +10,12 @@ class AuthorsRepositoryImpl implements AuthorsRepository {
   AuthorsRepositoryImpl({required this.datasource});
 
   @override
-  Future<Author> getAuthorById(int authorId) {
-    return datasource.getAuthorById(authorId);
+  Result<Author> getAuthorById(int authorId) {
+    return guard(() => datasource.getAuthorById(authorId));
   }
 
   @override
-  Future<List<BookPreview>> getBooksByAuthor(int authorId) {
-    return datasource.getBooksByAuthor(authorId);
+  Result<List<BookPreview>> getBooksByAuthor(int authorId) {
+    return guard(() => datasource.getBooksByAuthor(authorId));
   }
 }

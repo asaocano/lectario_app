@@ -28,6 +28,11 @@ class ConflictException extends AppException {
   const ConflictException([super.message]);
 }
 
+/// El nombre de usuario elegido ya pertenece a otra cuenta.
+class SlugTakenException extends ConflictException {
+  const SlugTakenException([super.message]);
+}
+
 class TooManyRequestsException extends AppException {
   const TooManyRequestsException([super.message]);
 }

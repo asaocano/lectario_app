@@ -1,4 +1,6 @@
-import 'package:lectario_app/core/exceptions/error_message.dart';
+import 'package:lectario_app/core/errors/error_handler.dart';
+import 'package:lectario_app/core/errors/failure.dart';
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/repositories/library/library_repository.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
@@ -18,7 +20,10 @@ final bookshelfProvider =
       final repository = ref.watch(libraryRepositoryProvider);
       final authStatus = ref.watch(authStatusProvider);
 
-      final notifier = BookshelfNotifier(repository: repository);
+      final notifier = BookshelfNotifier(
+        repository: repository,
+        errorHandler: ref.watch(errorHandlerProvider),
+      );
       if (authStatus == AuthStatus.authenticated) {
         notifier.loadInitialCatalogs();
       }
@@ -34,10 +39,12 @@ final Provider<int> libraryRevisionProvider = Provider<int>(
 
 class BookshelfNotifier extends StateNotifier<BookshelfState> {
   final LibraryRepository repository;
+  final ErrorHandler errorHandler;
   final int _limit = 20; // Tamaño de la página
   final Set<int> _loadingStatuses = {};
 
-  BookshelfNotifier({required this.repository}) : super(BookshelfState());
+  BookshelfNotifier({required this.repository, required this.errorHandler})
+    : super(BookshelfState());
 
   Future<void> loadInitialCatalogs() async {
     await Future.wait([loadNextPage(1), loadNextPage(2), loadNextPage(3)]);
@@ -66,28 +73,27 @@ class BookshelfNotifier extends StateNotifier<BookshelfState> {
     if (!_loadingStatuses.add(status)) return;
 
     // 3. Consultar a la API con el offset correcto
-    final List<BookPreview> newBooks;
-    try {
-      newBooks = await repository.loadBooks(
-        status: status,
-        limit: _limit,
-        offset: currentPage * _limit,
-      );
-    } catch (e) {
-      _loadingStatuses.remove(status);
-      if (mounted) {
-        state = state.copyWith(
-          error: errorMessageFrom(
-            e,
-            fallback: 'No se pudo cargar tu biblioteca',
-          ),
-        );
-      }
-      return;
-    }
+    final result = await repository.loadBooks(
+      status: status,
+      limit: _limit,
+      offset: currentPage * _limit,
+    );
     _loadingStatuses.remove(status);
     if (!mounted) return;
 
+    result.fold(
+      (failure) => _fail(failure, fallback: 'No se pudo cargar tu biblioteca'),
+      (newBooks) => _appendPage(status, currentPage, newBooks),
+    );
+  }
+
+  /// Guarda el mensaje en el estado y avisa al usuario.
+  void _fail(Failure failure, {required String fallback}) {
+    state = state.copyWith(error: failure.messageOr(fallback));
+    errorHandler.report(failure, fallback: fallback);
+  }
+
+  void _appendPage(int status, int currentPage, List<BookPreview> newBooks) {
     // Si vinieron menos libros que el límite, significa que es la última página
     final isLastPage = newBooks.length < _limit;
 
@@ -119,22 +125,18 @@ class BookshelfNotifier extends StateNotifier<BookshelfState> {
   /// que la API reporta, no con lo que las listas cargadas sugieren: un libro
   /// puede estar en la biblioteca sin estar en la primera página cargada.
   Future<void> toogleBook(BookPreview preview, int status) async {
-    final int? resultingStatus;
-    try {
-      resultingStatus = await repository.toogleBook(preview, status);
-    } catch (e) {
-      if (mounted) {
-        state = state.copyWith(
-          error: errorMessageFrom(
-            e,
-            fallback: 'No se pudo actualizar tu biblioteca',
-          ),
-        );
-      }
-      return;
-    }
+    final result = await repository.toogleBook(preview, status);
     if (!mounted) return;
 
+    result.fold(
+      (failure) =>
+          _fail(failure, fallback: 'No se pudo actualizar tu biblioteca'),
+      (resultingStatus) => _moveBook(preview, resultingStatus),
+    );
+  }
+
+  /// Refleja en las listas el estatus en el que quedó el libro.
+  void _moveBook(BookPreview preview, int? resultingStatus) {
     // Se quita de todas las listas y se inserta (al inicio) donde quedó
     List<BookPreview> without(List<BookPreview> list) =>
         list.where((b) => b.id != preview.id).toList();
@@ -236,5 +238,9 @@ final bookLibraryStatusProvider = FutureProvider.autoDispose.family<int?, int>((
 ) {
   ref.watch(authStatusProvider);
   ref.watch(libraryRevisionProvider);
-  return ref.watch(libraryRepositoryProvider).getBookStatus(bookId);
-});
+  return unwrapOrReport(
+    ref.watch(errorHandlerProvider),
+    ref.watch(libraryRepositoryProvider).getBookStatus(bookId),
+    fallback: 'No se pudo consultar el estado del libro',
+  );
+}, retry: noRetry);

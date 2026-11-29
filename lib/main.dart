@@ -1,3 +1,5 @@
+import 'package:lectario_app/core/errors/error_handler.dart';
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,10 +8,20 @@ import 'package:lectario_app/config/theme/app_theme.dart';
 import 'package:lectario_app/presentation/shared/app_toast.dart';
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Se instala antes que nada para capturar también los errores del arranque
+  final errorHandler = ErrorHandler()..installGlobalHandlers();
+
   await dotenv.load();
   // final deleteQuery = db.delete(db.bookshelf);
   // await deleteQuery.go();
-  runApp(ProviderScope(child: const MainApp()));
+  runApp(
+    ProviderScope(
+      overrides: [errorHandlerProvider.overrideWithValue(errorHandler)],
+      child: const MainApp(),
+    ),
+  );
 }
 
 class MainApp extends ConsumerWidget {

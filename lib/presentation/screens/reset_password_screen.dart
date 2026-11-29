@@ -1,10 +1,10 @@
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lectario_app/core/exceptions/error_message.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
 import 'package:lectario_app/presentation/shared/app_toast.dart';
 import 'package:lectario_app/shared/infrastructure/inputs/password.dart';
@@ -82,31 +82,40 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
     setState(() => _isLoading = true);
 
-    try {
-      await ref
-          .read(authDatasourceProvider)
-          .resetPassword(email: widget.email, code: code, password: password);
-      AppToast.success('Contraseña actualizada. Ya puedes iniciar sesión');
-      if (mounted) context.go('/login');
-    } catch (e) {
-      AppToast.error(
-        errorMessageFrom(e, fallback: 'No se pudo cambiar la contraseña'),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    final result = await ref
+        .read(authRepositoryProvider)
+        .resetPassword(email: widget.email, code: code, password: password);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    result.fold(
+      (failure) => ref
+          .read(errorHandlerProvider)
+          .report(failure, fallback: 'No se pudo cambiar la contraseña'),
+      (_) {
+        AppToast.success('Contraseña actualizada. Ya puedes iniciar sesión');
+        context.go('/login');
+      },
+    );
   }
 
   Future<void> _onResendPressed() async {
-    try {
-      await ref.read(authDatasourceProvider).forgotPassword(widget.email);
-      AppToast.info('Si el correo está registrado, te enviamos un nuevo código');
-      _startCountdown();
-    } catch (e) {
-      AppToast.error(
-        errorMessageFrom(e, fallback: 'No se pudo reenviar el código'),
-      );
-    }
+    final result = await ref
+        .read(authRepositoryProvider)
+        .forgotPassword(widget.email);
+    if (!mounted) return;
+
+    result.fold(
+      (failure) => ref
+          .read(errorHandlerProvider)
+          .report(failure, fallback: 'No se pudo reenviar el código'),
+      (_) {
+        AppToast.info(
+          'Si el correo está registrado, te enviamos un nuevo código',
+        );
+        _startCountdown();
+      },
+    );
   }
 
   InputDecoration _decoration(
