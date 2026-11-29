@@ -13,18 +13,17 @@ import 'package:riverpod/legacy.dart';
 /// Como los datos son de cada usuario, el provider depende del estado de
 /// autenticación: al cerrar o iniciar sesión se crea un notifier nuevo, así
 /// nunca se muestra la biblioteca de otra cuenta. Solo carga con sesión activa.
-final bookshelfProvider = StateNotifierProvider<BookshelfNotifier, BookshelfState>((
-  ref,
-) {
-  final repository = ref.watch(libraryRepositoryProvider);
-  final authStatus = ref.watch(authStatusProvider);
+final bookshelfProvider =
+    StateNotifierProvider<BookshelfNotifier, BookshelfState>((ref) {
+      final repository = ref.watch(libraryRepositoryProvider);
+      final authStatus = ref.watch(authStatusProvider);
 
-  final notifier = BookshelfNotifier(repository: repository);
-  if (authStatus == AuthStatus.authenticated) {
-    notifier.loadInitialCatalogs();
-  }
-  return notifier;
-});
+      final notifier = BookshelfNotifier(repository: repository);
+      if (authStatus == AuthStatus.authenticated) {
+        notifier.loadInitialCatalogs();
+      }
+      return notifier;
+    });
 
 /// Se incrementa cada vez que el usuario agrega, mueve o quita un libro.
 /// Permite que otras pantallas (ej: perfil) recarguen sus datos solo cuando
@@ -78,7 +77,10 @@ class BookshelfNotifier extends StateNotifier<BookshelfState> {
       _loadingStatuses.remove(status);
       if (mounted) {
         state = state.copyWith(
-          error: errorMessageFrom(e, fallback: 'No se pudo cargar tu biblioteca'),
+          error: errorMessageFrom(
+            e,
+            fallback: 'No se pudo cargar tu biblioteca',
+          ),
         );
       }
       return;
@@ -123,7 +125,10 @@ class BookshelfNotifier extends StateNotifier<BookshelfState> {
     } catch (e) {
       if (mounted) {
         state = state.copyWith(
-          error: errorMessageFrom(e, fallback: 'No se pudo actualizar tu biblioteca'),
+          error: errorMessageFrom(
+            e,
+            fallback: 'No se pudo actualizar tu biblioteca',
+          ),
         );
       }
       return;
@@ -225,9 +230,11 @@ class BookshelfState {
 /// Estatus actual de un libro según la API (`null` si no está en la biblioteca).
 /// Sirve para mostrar el estado correcto aunque el libro no esté en las listas
 /// cargadas (que están paginadas). Se recarga cuando cambia la biblioteca.
-final bookLibraryStatusProvider = FutureProvider.autoDispose
-    .family<int?, String>((ref, bookId) {
-      ref.watch(authStatusProvider);
-      ref.watch(libraryRevisionProvider);
-      return ref.watch(libraryRepositoryProvider).getBookStatus(bookId);
-    });
+final bookLibraryStatusProvider = FutureProvider.autoDispose.family<int?, int>((
+  ref,
+  bookId,
+) {
+  ref.watch(authStatusProvider);
+  ref.watch(libraryRevisionProvider);
+  return ref.watch(libraryRepositoryProvider).getBookStatus(bookId);
+});

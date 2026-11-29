@@ -6,7 +6,7 @@ import 'package:lectario_app/domain/entities/library_stats.dart';
 import 'package:lectario_app/domain/repositories/library/library_repository.dart';
 import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
 
-BookPreview book(String id) => BookPreview(id: id, title: 'T$id', author: 'A', authorId: '', editions: 1);
+BookPreview book(int id) => BookPreview(id: id, title: 'T$id', author: 'A', editions: 1);
 
 class FakeLibrary implements LibraryRepository {
   /// Libros por estatus que "tiene" el servidor
@@ -24,7 +24,7 @@ class FakeLibrary implements LibraryRepository {
   }
 
   /// Estatus real de cada libro en el "servidor" (id -> estatus)
-  final Map<String, int> statusById = {};
+  final Map<int, int> statusById = {};
 
   @override
   Future<int?> toogleBook(BookPreview preview, int status) async {
@@ -39,7 +39,7 @@ class FakeLibrary implements LibraryRepository {
   }
 
   @override
-  Future<int?> getBookStatus(String bookId) async => statusById[bookId];
+  Future<int?> getBookStatus(int bookId) async => statusById[bookId];
 
   @override
   Future<LibraryStats> getStats() async => const LibraryStats();
@@ -58,7 +58,7 @@ void main() {
   });
 
   test('paginación: última página cuando vienen menos libros que el límite', () async {
-    repo.server[1] = List.generate(25, (i) => book('b$i'));
+    repo.server[1] = List.generate(25, (i) => book(i));
 
     await notifier.loadNextPage(1);
     expect(notifier.state.wantToRead.length, 20);
@@ -74,7 +74,7 @@ void main() {
   });
 
   test('doble toque en "Cargar más" no duplica la petición', () async {
-    repo.server[2] = List.generate(40, (i) => book('f$i'));
+    repo.server[2] = List.generate(40, (i) => book(i));
 
     await Future.wait([notifier.loadNextPage(2), notifier.loadNextPage(2)]);
 
@@ -83,14 +83,14 @@ void main() {
   });
 
   test('toogleBook: agrega, mueve entre secciones y quita', () async {
-    final b = book('x');
+    final b = book(100);
 
     await notifier.toogleBook(b, 2); // agrega a favoritos
-    expect(notifier.state.favorites.map((e) => e.id), ['x']);
+    expect(notifier.state.favorites.map((e) => e.id), [100]);
 
     await notifier.toogleBook(b, 3); // lo mueve a leídos
     expect(notifier.state.favorites, isEmpty);
-    expect(notifier.state.read.map((e) => e.id), ['x']);
+    expect(notifier.state.read.map((e) => e.id), [100]);
 
     await notifier.toogleBook(b, 3); // mismo estatus: lo quita
     expect(notifier.state.read, isEmpty);
@@ -98,28 +98,28 @@ void main() {
   });
 
   test('libro que ya está en el servidor pero no en las listas cargadas: la UI sigue a la API', () async {
-    // "x" ya es favorito en el servidor, pero la 1.ª página aún no lo trae
-    repo.statusById['x'] = 2;
+    // el libro 100 ya es favorito en el servidor, pero la 1.ª página aún no lo trae
+    repo.statusById[100] = 2;
     expect(notifier.state.favorites, isEmpty);
 
     // El usuario toca "Favorito": la API lo QUITA (mismo estatus)
-    await notifier.toogleBook(book('x'), 2);
+    await notifier.toogleBook(book(100), 2);
 
     // La UI no debe mostrarlo como agregado a favoritos
     expect(notifier.state.favorites, isEmpty);
-    expect(repo.statusById.containsKey('x'), isFalse);
+    expect(repo.statusById.containsKey(100), isFalse);
   });
 
   test('toogleBook inserta al inicio de la lista', () async {
-    await notifier.toogleBook(book('a'), 1);
-    await notifier.toogleBook(book('b'), 1);
-    expect(notifier.state.wantToRead.map((e) => e.id), ['b', 'a']);
+    await notifier.toogleBook(book(1), 1);
+    await notifier.toogleBook(book(2), 1);
+    expect(notifier.state.wantToRead.map((e) => e.id), [2, 1]);
   });
 
   test('si la API falla, la pantalla NO cambia y se informa el error', () async {
     repo.toggleError = const NetworkException();
 
-    await notifier.toogleBook(book('x'), 1);
+    await notifier.toogleBook(book(100), 1);
 
     expect(notifier.state.wantToRead, isEmpty);
     expect(notifier.state.revision, 0);
@@ -137,13 +137,13 @@ void main() {
 
     // se puede reintentar
     repo.loadError = null;
-    repo.server[1] = [book('a')];
+    repo.server[1] = [book(1)];
     await notifier.loadNextPage(1);
     expect(notifier.state.wantToRead.length, 1);
   });
 
   test('refresh reinicia las listas sin duplicar libros', () async {
-    repo.server[1] = [book('a'), book('b')];
+    repo.server[1] = [book(1), book(2)];
     await notifier.loadInitialCatalogs();
     expect(notifier.state.wantToRead.length, 2);
 
@@ -153,7 +153,7 @@ void main() {
   });
 
   test('un notifier descartado (logout) no actualiza estado ni lanza', () async {
-    repo.server[1] = [book('a')];
+    repo.server[1] = [book(1)];
     final future = notifier.loadNextPage(1);
     notifier.dispose();
 

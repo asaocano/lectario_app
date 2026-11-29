@@ -1,17 +1,17 @@
 class Author {
   final String name;
-  final String personalName;
+  final String fullName;
   final String birthDate;
   final String deathDate;
   final String biography;
-  final int photoId;
+  final String? photoUrl;
 
   Author({
     required this.name,
-    required this.personalName,
-    required this.birthDate,
-    required this.deathDate,
-    required this.biography,
-    required this.photoId,
+    this.fullName = '',
+    this.birthDate = '',
+    this.deathDate = '',
+    this.biography = '',
+    this.photoUrl,
   });
 }

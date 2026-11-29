@@ -6,6 +6,8 @@ import 'package:lectario_app/presentation/providers/network/api_client_provider.
 
 final authorsRepositoryProvider = Provider((ref) {
   return AuthorsRepositoryImpl(
-    datasource: AuthorsDatasourceImpl(apiClient: ref.watch(apiClientProvider(Environment.openLibraryApi))),
+    datasource: AuthorsDatasourceImpl(
+      apiClient: ref.watch(apiClientProvider(Environment.lectarioApi)),
+    ),
   );
 });

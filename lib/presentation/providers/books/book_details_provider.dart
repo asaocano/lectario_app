@@ -40,7 +40,8 @@ class BookDetailsNotifier extends StateNotifier<BookDetailsState> {
   /// * En caso de error, almacena un mensaje listo para mostrarse en la UI.
   Future<void> loadDetails({required BookPreview preview}) async {
     try {
-      state = state.copyWith(isLoading: true, error: "");
+      // Estado limpio: no debe verse la ficha del libro anterior
+      state = const BookDetailsState();
 
       final book = await repository.getBookDetails(preview);
 
@@ -74,19 +75,11 @@ class BookDetailsState {
   ///
   /// Por defecto, la pantalla inicia en estado de carga hasta que se
   /// obtiene la información del libro.
-  const BookDetailsState({
-    this.book,
-    this.isLoading = true,
-    this.error = "",
-  });
+  const BookDetailsState({this.book, this.isLoading = true, this.error = ""});
 
   /// Devuelve una nueva instancia del estado reemplazando únicamente
   /// las propiedades indicadas.
-  BookDetailsState copyWith({
-    Book? book,
-    bool? isLoading,
-    String? error,
-  }) {
+  BookDetailsState copyWith({Book? book, bool? isLoading, String? error}) {
     return BookDetailsState(
       book: book ?? this.book,
       isLoading: isLoading ?? this.isLoading,

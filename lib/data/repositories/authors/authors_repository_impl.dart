@@ -9,12 +9,12 @@ class AuthorsRepositoryImpl implements AuthorsRepository {
   AuthorsRepositoryImpl({required this.datasource});
 
   @override
-  Future<Author> getAuthorById(String authorId) {
+  Future<Author> getAuthorById(int authorId) {
     return datasource.getAuthorById(authorId);
   }
 
   @override
-  Future<List<BookPreview>> getBooksByAuthor(String authorId) {
+  Future<List<BookPreview>> getBooksByAuthor(int authorId) {
     return datasource.getBooksByAuthor(authorId);
   }
 }

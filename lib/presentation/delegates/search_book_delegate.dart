@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/presentation/screens/barcode_scanner_screen.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 typedef SearchBooksCallback = Future<List<BookPreview>> Function(String query);
 
@@ -72,7 +73,6 @@ class SearchBookDelegate extends SearchDelegate<BookPreview?> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Image.asset('assets/loaders/book.gif', height: 120),
                   const SizedBox(height: 12),
                   const Text('Buscando libros...'),
                 ],
@@ -273,8 +273,6 @@ class _NoResults extends StatelessWidget {
 class _Book extends StatelessWidget {
   final BookPreview preview;
   final Function onBookSelected;
-  final String cover =
-      "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/No-Image-Placeholder.svg/1920px-No-Image-Placeholder.svg.png";
 
   const _Book({required this.preview, required this.onBookSelected});
 
@@ -295,14 +293,7 @@ class _Book extends StatelessWidget {
               width: size.width * 0.2,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: FadeInImage(
-                  fit: BoxFit.cover,
-                  height: 120,
-                  fadeOutDuration: const Duration(milliseconds: 100),
-                  fadeInDuration: const Duration(milliseconds: 200),
-                  placeholder: const AssetImage('assets/loaders/book.gif'),
-                  image: NetworkImage(preview.coverUrl ?? cover),
-                ),
+                child: RemoteImage(preview.coverUrl, height: 120),
               ),
             ),
             const SizedBox(width: 10),

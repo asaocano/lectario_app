@@ -16,14 +16,16 @@ const _tokenAddedByInterceptor = 'tokenAddedByInterceptor';
 /// * Los tiempos de espera para conexión, envío y recepción.
 /// * El tipo de respuesta esperado.
 /// * Un interceptor que agrega el JWT de la sesión a las peticiones dirigidas
-///   a la API de Lectario (nunca a APIs externas como Open Library) y cierra
+///   a la API de Lectario (nunca a otros destinos) y cierra
 ///   la sesión si la API responde 401 a una petición autenticada.
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(
     BaseOptions(
-      baseUrl: Environment.openLibraryApi,
+      baseUrl: Environment.lectarioApi,
       connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
+      // La primera consulta de un libro o categoría tarda más: la API tiene que
+      // reunir los datos de las fuentes externas antes de guardarlos
+      receiveTimeout: const Duration(seconds: 40),
       sendTimeout: const Duration(seconds: 10),
       responseType: ResponseType.json,
     ),

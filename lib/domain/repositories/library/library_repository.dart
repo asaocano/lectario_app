@@ -13,7 +13,7 @@ abstract class LibraryRepository {
   Future<int?> toogleBook(BookPreview preview, int status);
 
   /// Estatus actual del libro en la biblioteca del usuario (`null` si no está).
-  Future<int?> getBookStatus(String bookId);
+  Future<int?> getBookStatus(int bookId);
 
   /// Libros del usuario con el [status] indicado (paginados).
   Future<List<BookPreview>> loadBooks({int limit = 10, int offset = 0, int status});

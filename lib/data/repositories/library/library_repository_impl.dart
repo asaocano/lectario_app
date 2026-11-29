@@ -20,7 +20,7 @@ class LibraryRepositoryImpl implements LibraryRepository {
   }
 
   @override
-  Future<int?> getBookStatus(String bookId) => datasource.getBookStatus(bookId);
+  Future<int?> getBookStatus(int bookId) => datasource.getBookStatus(bookId);
 
   @override
   Future<LibraryStats> getStats() => datasource.getStats();

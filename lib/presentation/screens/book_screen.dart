@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/enums/bookshelf_status.dart';
+import 'package:lectario_app/presentation/providers/books/book_details_provider.dart';
 import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
 import 'package:lectario_app/presentation/widgets/book_details/book_details.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 class BookScreen extends StatelessWidget {
   static String name = "book-screen";
-  static const String defaultCover =
-      "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/No-Image-Placeholder.svg/1920px-No-Image-Placeholder.svg.png";
   const BookScreen({super.key});
 
   @override
@@ -21,7 +21,15 @@ class BookScreen extends StatelessWidget {
       body: CustomScrollView(
         physics: const ClampingScrollPhysics(),
         slivers: [
-          _CustomSliverAppBar(preview: preview, defaultCover: defaultCover),
+          Consumer(
+            builder: (context, ref, _) {
+              // La ficha completa puede traer el título y la portada en español
+              final detail = ref.watch(bookDetailsProvider).book?.preview;
+              return _CustomSliverAppBar(
+                preview: detail?.id == preview.id ? detail! : preview,
+              );
+            },
+          ),
           SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -45,26 +53,17 @@ class BookScreen extends StatelessWidget {
 /// desenfoque gaussiano para el fondo y una versión nítida en el centro
 /// que simula un libro físico con relieve tridimensional.
 class _CustomSliverAppBar extends ConsumerWidget {
-  /// URL de la imagen de respaldo en caso de que la API de Open Library
-  /// no retorne ninguna portada válida para el libro actual.
-  final String defaultCover;
-
   /// Modelo de datos que provee la información del libro,
   /// incluyendo el título, autor y la URL de la portada ([coverUrl]).
   final BookPreview preview;
 
-  const _CustomSliverAppBar({
-    required this.preview,
-    required this.defaultCover,
-  });
+  const _CustomSliverAppBar({required this.preview});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // 1. DIMENSIONES Y URL BASE
     // Se extrae el tamaño de la pantalla para realizar cálculos de altura proporcionales.
     final size = MediaQuery.of(context).size;
-    // Se valida si existe una portada específica o se asigna la imagen por defecto.
-    final coverUrl = preview.coverUrl ?? defaultCover;
 
     return SliverAppBar(
       // Establece que la cabecera ocupará el 45% del alto total de la pantalla al abrirse.
@@ -91,16 +90,17 @@ class _CustomSliverAppBar extends ConsumerWidget {
                 // ====================================================================
                 // CAPA 1: PORTADA EN ESPACIO COMPLETO CON DESENFOQUE REAL (BLUR)
                 // ====================================================================
-                // ImageFiltered debe envolver directamente al Image.network para que
+                // ImageFiltered debe envolver directamente a la imagen para que
                 // el motor gráfico aplique el desenfoque sobre los píxeles reales de la portada.
                 Positioned.fill(
                   child: ImageFiltered(
                     // Aplica un desenfoque gaussiano homogéneo de 12.0 en los ejes X e Y.
                     imageFilter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-                    child: Image.network(
-                      coverUrl,
+                    child: RemoteImage(
+                      preview.coverUrl,
                       // Estira, escala y corta la portada para rellenar el 100% del fondo.
                       fit: BoxFit.cover,
+                      loading: const SizedBox(),
                     ),
                   ),
                 ),
@@ -143,17 +143,11 @@ class _CustomSliverAppBar extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    child: Image.network(
-                      coverUrl,
+                    child: RemoteImage(
+                      preview.coverUrl,
                       // Fuerza a que la imagen se muestre completa sin recortes involuntarios.
                       fit: BoxFit.contain,
-                      loadingBuilder: (context, child, loadingProgress) {
-                        if (loadingProgress != null) {
-                          return const SizedBox(); // Oculta contenedores rotos mientras descarga.
-                        } else {
-                          return child;
-                        }
-                      },
+                      loading: const SizedBox(),
                     ),
                   ),
                 ),

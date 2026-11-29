@@ -2,20 +2,14 @@ import 'package:lectario_app/domain/entities/book_preview.dart';
 
 class Book {
   final BookPreview preview;
+  final String? originalTitle;
   final String? description;
-  final List<String> subjects;
+  final List<String> categories;
 
-  Book({required this.preview, this.description, this.subjects = const []});
-
-  Book copyWith({
-    BookPreview? preview,
-    String? description,
-    List<String>? subjects,
-  }) {
-    return Book(
-      preview: preview ?? this.preview,
-      description: description ?? this.description,
-      subjects: subjects ?? this.subjects,
-    );
-  }
+  Book({
+    required this.preview,
+    this.originalTitle,
+    this.description,
+    this.categories = const [],
+  });
 }

@@ -15,14 +15,12 @@ import 'package:riverpod/riverpod.dart';
 ///
 /// De esta forma, el resto de la aplicación únicamente depende del
 /// repositorio y no necesita conocer cómo se construyen sus dependencias.
-/// 
-
+///
 
 final booksRepositoryProvider = Provider((ref) {
-
   return BooksRepositoryImpl(
     datasource: BooksDatasourceImpl(
-      apiClient: ref.watch(apiClientProvider(Environment.openLibraryApi)),
+      apiClient: ref.watch(apiClientProvider(Environment.lectarioApi)),
     ),
   );
 });

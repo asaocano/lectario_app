@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:animate_do/animate_do.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 class BookHorizontalListview extends StatefulWidget {
   final String title;
@@ -16,8 +17,7 @@ class BookHorizontalListview extends StatefulWidget {
   });
 
   @override
-  State<BookHorizontalListview> createState() =>
-      _BookHorizontalListviewState();
+  State<BookHorizontalListview> createState() => _BookHorizontalListviewState();
 }
 
 class _BookHorizontalListviewState extends State<BookHorizontalListview> {
@@ -101,16 +101,7 @@ class _Slide extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: FadeInImage(
-                      fit: BoxFit.cover,
-                      fadeOutDuration: const Duration(milliseconds: 100),
-                      fadeInDuration: const Duration(milliseconds: 200),
-                      image: NetworkImage(
-                        book.coverUrl ??
-                            'https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/No-Image-Placeholder.svg/1920px-No-Image-Placeholder.svg.png',
-                      ),
-                      placeholder: const AssetImage('assets/loaders/book.gif'),
-                    ),
+                    child: RemoteImage(book.coverUrl),
                   ),
                 ),
               ),
@@ -135,7 +126,9 @@ class _Slide extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.textTheme.labelSmall?.color?.withValues(alpha: 0.6),
+                  color: theme.textTheme.labelSmall?.color?.withValues(
+                    alpha: 0.6,
+                  ),
                 ),
               ),
             ],

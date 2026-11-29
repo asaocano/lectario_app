@@ -18,7 +18,18 @@ class AuthorNotifier extends StateNotifier<AuthorState> {
 
   AuthorNotifier({required this.repository}) : super(AuthorState());
 
-  Future<void> loadAuthor(String authorId) async {
+  /// Carga el autor y sus libros, descartando los del autor anterior.
+  Future<void> load(int? authorId) async {
+    if (authorId == null) {
+      state = AuthorState(isLoading: false);
+      return;
+    }
+
+    state = AuthorState();
+    await Future.wait([loadAuthor(authorId), loadAuthorBooks(authorId)]);
+  }
+
+  Future<void> loadAuthor(int authorId) async {
     try {
       state = state.copyWith(isLoading: true);
 
@@ -33,18 +44,13 @@ class AuthorNotifier extends StateNotifier<AuthorState> {
     }
   }
 
-  Future<void> loadAuthorBooks(String authorId) async {
+  Future<void> loadAuthorBooks(int authorId) async {
     try {
-      state = state.copyWith(isLoading: true);
-
       final books = await repository.getBooksByAuthor(authorId);
 
-      state = state.copyWith(authorBooks: books, isLoading: false);
+      state = state.copyWith(authorBooks: books);
     } on AppException catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: Utils.transformErrorMsg(e),
-      );
+      state = state.copyWith(error: Utils.transformErrorMsg(e));
     }
   }
 

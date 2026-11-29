@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 class BookshelfView extends ConsumerWidget {
   const BookshelfView({super.key});
@@ -200,12 +201,13 @@ class _BookCard extends StatelessWidget {
                     offset: const Offset(0, 3),
                   ),
                 ],
-                image: DecorationImage(
-                  image: NetworkImage(
-                    preview.coverUrl ??
-                        'https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/No-Image-Placeholder.svg/1920px-No-Image-Placeholder.svg.png',
-                  ),
-                  fit: BoxFit.cover,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: RemoteImage(
+                  preview.coverUrl,
+                  width: double.infinity,
+                  height: double.infinity,
                 ),
               ),
             ),

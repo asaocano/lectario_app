@@ -34,8 +34,7 @@ void main() {
   late ApiClient client;
 
   final book = BookPreview(
-    id: 'OL1W', title: 'Libro', author: 'Autor', authorId: 'OL1A',
-    editions: 0, coverUrl: null, publishYear: 0,
+    id: 1, title: 'Libro', author: 'Autor', authorId: 2, editions: 1,
   );
 
   setUp(() {
@@ -46,8 +45,8 @@ void main() {
   });
 
   group('toogleBook', () {
-    test('sin registro previo: POST con editions>=1 y publishYear nulo', () async {
-      adapter.routes['GET /api/v1/library/book/OL1W'] = (status: 200, body: []);
+    test('sin registro previo: POST solo con el libro y el estatus', () async {
+      adapter.routes['GET /api/v1/library/book/1'] = (status: 200, body: []);
       adapter.routes['POST /api/v1/library'] = (status: 201, body: {});
 
       final result = await library.toogleBook(book, 2);
@@ -55,13 +54,11 @@ void main() {
 
       final post = adapter.requests.last;
       expect(post.method, 'POST');
-      expect(post.data['statusId'], 2);
-      expect(post.data['editions'], 1);
-      expect(post.data['publishYear'], isNull);
+      expect(post.data, {'bookId': 1, 'statusId': 2});
     });
 
     test('mismo estatus: DELETE del registro', () async {
-      adapter.routes['GET /api/v1/library/book/OL1W'] = (status: 200, body: [{'id': 7, 'bookId': 'OL1W', 'statusId': 2}]);
+      adapter.routes['GET /api/v1/library/book/1'] = (status: 200, body: [{'id': 7, 'bookId': 1, 'statusId': 2}]);
       adapter.routes['DELETE /api/v1/library/7'] = (status: 200, body: {});
 
       final result = await library.toogleBook(book, 2);
@@ -72,7 +69,7 @@ void main() {
     });
 
     test('otro estatus: PUT con el nuevo estatus', () async {
-      adapter.routes['GET /api/v1/library/book/OL1W'] = (status: 200, body: [{'id': 7, 'bookId': 'OL1W', 'statusId': 1}]);
+      adapter.routes['GET /api/v1/library/book/1'] = (status: 200, body: [{'id': 7, 'bookId': 1, 'statusId': 1}]);
       adapter.routes['PUT /api/v1/library/7/status'] = (status: 200, body: {});
 
       final result = await library.toogleBook(book, 3);
@@ -83,18 +80,8 @@ void main() {
       expect(put.data['statusId'], 3);
     });
 
-    test('codifica ids con caracteres especiales', () async {
-      adapter.routes['GET /api/v1/library/book/OL4W%2Fx%3Fy'] = (status: 200, body: []);
-      adapter.routes['POST /api/v1/library'] = (status: 201, body: {});
-      final weird = BookPreview(id: 'OL4W/x?y', title: 't', author: 'a', authorId: '', editions: 1);
-
-      await library.toogleBook(weird, 1);
-
-      expect(adapter.requests.first.uri.toString(), contains('OL4W%2Fx%3Fy'));
-    });
-
     test('un 409 del API llega como ConflictException con su mensaje', () async {
-      adapter.routes['GET /api/v1/library/book/OL1W'] = (status: 200, body: []);
+      adapter.routes['GET /api/v1/library/book/1'] = (status: 200, body: []);
       adapter.routes['POST /api/v1/library'] = (status: 409, body: {'error': 'El libro ya se encuentra en tu biblioteca'});
 
       expect(
@@ -105,23 +92,23 @@ void main() {
   });
 
   test('getBookStatus: devuelve el estatus o null', () async {
-    adapter.routes['GET /api/v1/library/book/OL1W'] = (status: 200, body: [{'id': 7, 'bookId': 'OL1W', 'statusId': 3}]);
-    adapter.routes['GET /api/v1/library/book/OL2W'] = (status: 200, body: []);
+    adapter.routes['GET /api/v1/library/book/1'] = (status: 200, body: [{'id': 7, 'bookId': 1, 'statusId': 3}]);
+    adapter.routes['GET /api/v1/library/book/2'] = (status: 200, body: []);
 
-    expect(await library.getBookStatus('OL1W'), 3);
-    expect(await library.getBookStatus('OL2W'), isNull);
+    expect(await library.getBookStatus(1), 3);
+    expect(await library.getBookStatus(2), isNull);
   });
 
   group('loadBooks / actividad / stats', () {
-    test('mapea filas a BookPreview (authorId nulo -> vacío)', () async {
+    test('mapea el libro anidado de cada fila (sin autor ni portada)', () async {
       adapter.routes['GET /api/v1/library'] = (status: 200, body: [
-        {'bookId': 'OL2W', 'title': 'T', 'author': 'A', 'authorId': null, 'coverUrl': null, 'publishYear': null, 'editions': null},
+        {'bookId': 2, 'book': {'id': 2, 'title': 'T', 'author': 'A', 'authorId': null, 'coverUrl': null, 'publishYear': null, 'editions': null}},
       ]);
 
       final books = await library.loadBooks(status: 1, limit: 20, offset: 0);
 
-      expect(books.single.id, 'OL2W');
-      expect(books.single.authorId, '');
+      expect(books.single.id, 2);
+      expect(books.single.authorId, isNull);
       expect(books.single.editions, 1);
       expect(adapter.requests.single.queryParameters, {'statusId': 1, 'limit': 20, 'offset': 0});
     });
@@ -129,7 +116,8 @@ void main() {
     test('actividad: usa el nombre de estatus y parsea la fecha', () async {
       adapter.routes['GET /api/v1/library'] = (status: 200, body: [
         {
-          'bookId': 'OL2W', 'title': 'T', 'author': 'A', 'statusId': 2,
+          'bookId': 2, 'statusId': 2,
+          'book': {'id': 2, 'title': 'T', 'author': 'A'},
           'createdAt': '2026-11-08T19:52:28.069Z',
           'status': {'id': 2, 'name': 'Favoritos', 'slug': 'favorites'},
         },

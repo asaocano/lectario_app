@@ -5,6 +5,7 @@ import 'package:lectario_app/domain/entities/library_activity.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
 import 'package:lectario_app/presentation/providers/profile/profile_provider.dart';
 import 'package:lectario_app/utils/time_ago.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 class ProfileView extends ConsumerWidget {
   const ProfileView({super.key});
@@ -404,8 +405,6 @@ class _ActivityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cover = item.book.coverUrl;
-
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(vertical: 8),
       onTap: () => context.push('/home/0/book/', extra: item.book),
@@ -414,19 +413,7 @@ class _ActivityTile extends StatelessWidget {
         child: SizedBox(
           width: 45,
           height: 65,
-          child: cover == null
-              ? Container(
-                  color: Colors.grey.withAlpha(50),
-                  child: const Icon(Icons.book, size: 20),
-                )
-              : Image.network(
-                  cover,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(
-                    color: Colors.grey.withAlpha(50),
-                    child: const Icon(Icons.book, size: 20),
-                  ),
-                ),
+          child: RemoteImage(item.book.coverUrl),
         ),
       ),
       title: Text(

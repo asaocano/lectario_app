@@ -1,4 +1,5 @@
 import 'package:lectario_app/core/network/api_client.dart';
+import 'package:lectario_app/data/mappers/book_preview_mapper.dart';
 import 'package:lectario_app/domain/datasources/library/library_datasource.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/entities/library_activity.dart';
@@ -19,19 +20,7 @@ class LibraryDatasourceImpl implements LibraryDatasource {
     if (current.isEmpty) {
       await apiClient.post(
         'library',
-        body: {
-          'bookId': preview.id,
-          'title': preview.title,
-          'author': preview.author,
-          'authorId': preview.authorId,
-          'coverUrl': preview.coverUrl,
-          // La API exige un año válido (o nulo) y al menos 1 edición
-          'publishYear': (preview.publishYear ?? 0) > 0
-              ? preview.publishYear
-              : null,
-          'editions': preview.editions < 1 ? 1 : preview.editions,
-          'statusId': status,
-        },
+        body: {'bookId': preview.id, 'statusId': status},
       );
       return status;
     }
@@ -49,14 +38,14 @@ class LibraryDatasourceImpl implements LibraryDatasource {
   }
 
   @override
-  Future<int?> getBookStatus(String bookId) async {
+  Future<int?> getBookStatus(int bookId) async {
     final current = await _entries(bookId);
     return current.isEmpty ? null : current.first['statusId'] as int;
   }
 
-  Future<List<Map<String, dynamic>>> _entries(String bookId) async {
+  Future<List<Map<String, dynamic>>> _entries(int bookId) async {
     final response = await apiClient.get<List<dynamic>>(
-      'library/book/${Uri.encodeComponent(bookId)}',
+      'library/book/$bookId',
     );
     return (response.data ?? []).cast<Map<String, dynamic>>();
   }
@@ -109,15 +98,7 @@ class LibraryDatasourceImpl implements LibraryDatasource {
     }).toList();
   }
 
-  BookPreview _rowToBook(Map<String, dynamic> row) {
-    return BookPreview(
-      id: row['bookId'] as String,
-      title: row['title'] as String,
-      author: row['author'] as String,
-      authorId: row['authorId'] as String? ?? '',
-      coverUrl: row['coverUrl'] as String?,
-      publishYear: row['publishYear'] as int?,
-      editions: row['editions'] as int? ?? 1,
-    );
-  }
+  /// Cada registro de la biblioteca trae los datos de su libro en `book`.
+  BookPreview _rowToBook(Map<String, dynamic> row) =>
+      BookPreviewMapper.fromJson(row['book'] as Map<String, dynamic>);
 }
