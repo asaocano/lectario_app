@@ -54,12 +54,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        // Mantiene la barra limpia acorde a la estética general
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
+      appBar: AppBar(elevation: 0, scrolledUnderElevation: 0),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
@@ -68,17 +63,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             children: [
               // Título principal con toque literario/elegante
               Text(
-                'Bienvenido de nuevo',
+                'Bienvenido a Lectario',
                 style: textStyles.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  fontFamily: 'serif',
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Inicia sesión con tu correo electrónico o tu nombre de usuario (slug) para continuar.',
                 style: textStyles.bodyMedium?.copyWith(
-                  color: Colors.grey,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
@@ -153,12 +147,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   onPressed: _isLoading ? null : _onLoginPressed,
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 22,
                           height: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onPrimary,
                           ),
                         )
                       : const Text(
@@ -178,7 +172,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 children: [
                   Text(
                     '¿No tienes una cuenta?',
-                    style: textStyles.bodyMedium?.copyWith(color: Colors.grey),
+                    style: textStyles.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   TextButton(
                     onPressed: () {

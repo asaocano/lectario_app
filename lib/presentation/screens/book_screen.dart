@@ -1,16 +1,20 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lectario_app/config/theme/app_theme.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/enums/bookshelf_status.dart';
+import 'package:lectario_app/presentation/providers/books/book_details_provider.dart';
 import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
+import 'package:lectario_app/presentation/providers/reviews/review_provider.dart';
 import 'package:lectario_app/presentation/widgets/book_details/book_details.dart';
+import 'package:lectario_app/presentation/widgets/review/review_sheet.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 class BookScreen extends StatelessWidget {
   static String name = "book-screen";
-  static const String defaultCover =
-      "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/No-Image-Placeholder.svg/1920px-No-Image-Placeholder.svg.png";
   const BookScreen({super.key});
 
   @override
@@ -18,20 +22,73 @@ class BookScreen extends StatelessWidget {
     final preview = GoRouterState.of(context).extra as BookPreview;
 
     return Scaffold(
+      floatingActionButton: _ReviewButton(preview: preview),
       body: CustomScrollView(
         physics: const ClampingScrollPhysics(),
         slivers: [
-          _CustomSliverAppBar(preview: preview, defaultCover: defaultCover),
+          Consumer(
+            builder: (context, ref, _) {
+              // La ficha completa puede traer el título y la portada en español
+              final detail = ref.watch(bookDetailsProvider).book?.preview;
+              return _CustomSliverAppBar(
+                preview: detail?.id == preview.id ? detail! : preview,
+              );
+            },
+          ),
           SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _BookActions(preview: preview),
                 BookDetailsSection(preview: preview),
+                // Espacio para que el botón flotante no tape el final
+                const SizedBox(height: 80),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Botón flotante para reseñar el libro, o para ver y editar la reseña que el
+/// usuario ya hizo. Hasta saber si ya existe una no se ofrece, porque al
+/// guardar se podría pisar sin querer.
+class _ReviewButton extends ConsumerWidget {
+  final BookPreview preview;
+
+  const _ReviewButton({required this.preview});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final review = ref.watch(myReviewProvider(preview.id));
+
+    // Con error se avisó al usuario; el botón permite volver a intentarlo
+    if (review.hasError && !review.isLoading) {
+      return FloatingActionButton.extended(
+        heroTag: 'review',
+        onPressed: () => ref.invalidate(myReviewProvider(preview.id)),
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('Reintentar reseña'),
+      );
+    }
+    if (!review.hasValue) return const SizedBox.shrink();
+
+    final current = review.requireValue;
+    return FloatingActionButton.extended(
+      heroTag: 'review',
+      onPressed: () => showReviewSheet(
+        context,
+        bookId: preview.id,
+        bookTitle: preview.title,
+        current: current,
+      ),
+      icon: Icon(
+        current == null ? Icons.star_outline_rounded : Icons.star_rounded,
+      ),
+      label: Text(
+        current == null ? 'Reseñar' : 'Tu reseña · ${current.rating}',
       ),
     );
   }
@@ -45,26 +102,17 @@ class BookScreen extends StatelessWidget {
 /// desenfoque gaussiano para el fondo y una versión nítida en el centro
 /// que simula un libro físico con relieve tridimensional.
 class _CustomSliverAppBar extends ConsumerWidget {
-  /// URL de la imagen de respaldo en caso de que la API de Open Library
-  /// no retorne ninguna portada válida para el libro actual.
-  final String defaultCover;
-
   /// Modelo de datos que provee la información del libro,
   /// incluyendo el título, autor y la URL de la portada ([coverUrl]).
   final BookPreview preview;
 
-  const _CustomSliverAppBar({
-    required this.preview,
-    required this.defaultCover,
-  });
+  const _CustomSliverAppBar({required this.preview});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // 1. DIMENSIONES Y URL BASE
     // Se extrae el tamaño de la pantalla para realizar cálculos de altura proporcionales.
     final size = MediaQuery.of(context).size;
-    // Se valida si existe una portada específica o se asigna la imagen por defecto.
-    final coverUrl = preview.coverUrl ?? defaultCover;
 
     return SliverAppBar(
       // Establece que la cabecera ocupará el 45% del alto total de la pantalla al abrirse.
@@ -76,6 +124,8 @@ class _CustomSliverAppBar extends ConsumerWidget {
       // Remueve las sombras predeterminadas de la barra cuando está expandida o colapsada.
       elevation: 0,
       scrolledUnderElevation: 0,
+      // La portada siempre es oscura arriba: hora y batería en claro
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       // Mantiene la barra fija en la parte superior como un contenedor compacto al hacer scroll vertical.
       pinned: true,
       //Desaparecen los botones de navegación y los tabs toman ese espacio disponible para que no se empalmen
@@ -91,16 +141,17 @@ class _CustomSliverAppBar extends ConsumerWidget {
                 // ====================================================================
                 // CAPA 1: PORTADA EN ESPACIO COMPLETO CON DESENFOQUE REAL (BLUR)
                 // ====================================================================
-                // ImageFiltered debe envolver directamente al Image.network para que
+                // ImageFiltered debe envolver directamente a la imagen para que
                 // el motor gráfico aplique el desenfoque sobre los píxeles reales de la portada.
                 Positioned.fill(
                   child: ImageFiltered(
                     // Aplica un desenfoque gaussiano homogéneo de 12.0 en los ejes X e Y.
                     imageFilter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-                    child: Image.network(
-                      coverUrl,
+                    child: RemoteImage(
+                      preview.coverUrl,
                       // Estira, escala y corta la portada para rellenar el 100% del fondo.
                       fit: BoxFit.cover,
+                      loading: const SizedBox(),
                     ),
                   ),
                 ),
@@ -143,17 +194,11 @@ class _CustomSliverAppBar extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    child: Image.network(
-                      coverUrl,
+                    child: RemoteImage(
+                      preview.coverUrl,
                       // Fuerza a que la imagen se muestre completa sin recortes involuntarios.
                       fit: BoxFit.contain,
-                      loadingBuilder: (context, child, loadingProgress) {
-                        if (loadingProgress != null) {
-                          return const SizedBox(); // Oculta contenedores rotos mientras descarga.
-                        } else {
-                          return child;
-                        }
-                      },
+                      loading: const SizedBox(),
                     ),
                   ),
                 ),
@@ -174,7 +219,7 @@ class _CustomSliverAppBar extends ConsumerWidget {
                         colors: [
                           Colors.transparent,
                           // Color oscuro base de tu app (ej. #090D16 con un Alfa de 242 para 95% opacidad).
-                          const Color.fromARGB(242, 9, 13, 22),
+                          AppTheme.ink.withAlpha(242),
                         ],
                       ),
                     ),
@@ -198,14 +243,8 @@ class _CustomSliverAppBar extends ConsumerWidget {
                       Text(
                         preview.title,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily:
-                              'serif', // Le otorga el estilo tipográfico clásico/literario.
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
-                        ),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(color: Colors.white),
                         // CONTROL DE OVERFLOW: Si el título es muy largo, se restringe a 2 líneas
                         // y el excedente se corta inyectando tres puntos suspensivos (...) automáticamente.
                         maxLines: 2,

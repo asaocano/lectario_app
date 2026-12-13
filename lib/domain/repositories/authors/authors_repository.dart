@@ -1,7 +1,14 @@
+import 'package:lectario_app/core/errors/failure.dart';
 import 'package:lectario_app/domain/entities/author.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 
 abstract class AuthorsRepository {
-  Future<Author> getAuthorById(String authorId);
-  Future<List<BookPreview>> getBooksByAuthor(String authorId);
+  Result<Author> getAuthorById(int authorId);
+
+  /// Con [random], una selección distinta de los libros guardados del autor
+  /// en lugar de los de más ediciones.
+  Result<List<BookPreview>> getBooksByAuthor(
+    int authorId, {
+    bool random = false,
+  });
 }

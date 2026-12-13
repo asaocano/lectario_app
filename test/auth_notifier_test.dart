@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lectario_app/core/either/either.dart';
+import 'package:lectario_app/core/errors/failure.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
-import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
+import 'package:lectario_app/domain/repositories/auth/auth_repository.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
 import 'package:lectario_app/shared/infrastructure/services/key_value_storage_service.dart';
 
@@ -22,7 +24,7 @@ class FakeStorage implements KeyValueStorageService {
   Future<void> setKeyValue<T>(String key, T value) async => data[key] = value;
 }
 
-class FakeAuth implements AuthDatasource {
+class FakeAuth implements AuthRepository {
   Object? refreshError;
   String refreshResult = 'nuevo.token.jwt';
   Object? loginError;
@@ -30,16 +32,16 @@ class FakeAuth implements AuthDatasource {
   int refreshCalls = 0;
 
   @override
-  Future<String> refreshToken(String token) async {
+  Result<String> refreshToken(String token) async {
     refreshCalls++;
-    if (refreshError != null) throw refreshError!;
-    return refreshResult;
+    if (refreshError != null) return Left(Failure(refreshError!));
+    return Right(refreshResult);
   }
 
   @override
-  Future<String> login(String identifier, String password) async {
-    if (loginError != null) throw loginError!;
-    return loginResult;
+  Result<String> login(String identifier, String password) async {
+    if (loginError != null) return Left(Failure(loginError!));
+    return Right(loginResult);
   }
 
   @override
@@ -54,7 +56,7 @@ String jwt({required int exp}) {
 int inSeconds(int s) => DateTime.now().millisecondsSinceEpoch ~/ 1000 + s;
 
 Future<AuthNotifier> build(FakeStorage storage, FakeAuth auth) async {
-  final notifier = AuthNotifier(keyValueStorageService: storage, authDatasource: auth);
+  final notifier = AuthNotifier(keyValueStorageService: storage, authRepository: auth);
   // checkAuthStatus corre en el constructor; se espera a que deje de estar "checking"
   for (var i = 0; i < 50 && notifier.state.authStatus == AuthStatus.checking; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 5));

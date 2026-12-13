@@ -1,3 +1,4 @@
+import 'package:lectario_app/core/errors/failure.dart';
 import 'package:lectario_app/domain/datasources/books/books_datasource.dart';
 import 'package:lectario_app/domain/entities/book.dart';
 import 'package:lectario_app/domain/entities/book_category.dart';
@@ -10,21 +11,21 @@ class BooksRepositoryImpl implements BooksRepository {
   BooksRepositoryImpl({required this.datasource});
 
   @override
-  Future<List<BookPreview>> getBooksByCategory(
+  Result<List<BookPreview>> getBooksByCategory(
     BookCategory category,
     int limit,
     int offset,
   ) {
-    return datasource.getBooksByCategory(category, limit, offset);
+    return guard(() => datasource.getBooksByCategory(category, limit, offset));
   }
 
   @override
-  Future<Book> getBookDetails(BookPreview preview) {
-    return datasource.getBookDetails(preview);
+  Result<Book> getBookDetails(BookPreview preview) {
+    return guard(() => datasource.getBookDetails(preview));
   }
 
   @override
-  Future<List<BookPreview>> getBooksByQuery(String query) {
-    return datasource.getBooksByQuery(query);
+  Result<List<BookPreview>> getBooksByQuery(String query) {
+    return guard(() => datasource.getBooksByQuery(query));
   }
 }

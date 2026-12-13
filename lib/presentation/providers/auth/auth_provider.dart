@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider;
 import 'package:riverpod/legacy.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
-import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
+import 'package:lectario_app/core/errors/failure.dart';
+import 'package:lectario_app/domain/repositories/auth/auth_repository.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
 import 'package:lectario_app/shared/infrastructure/services/key_value_storage_service.dart';
 import 'package:lectario_app/presentation/providers/localInfo/key_value_storage_service_provider.dart';
@@ -14,10 +15,10 @@ enum AuthStatus { checking, authenticated, unauthenticated }
 final StateNotifierProvider<AuthNotifier, AuthState> authProvider =
     StateNotifierProvider<AuthNotifier, AuthState>((ref) {
       final keyValueStorageService = ref.watch(keyValueStorageServiceProvider);
-      final authDatasource = ref.watch(authDatasourceProvider);
+      final authRepository = ref.watch(authRepositoryProvider);
       return AuthNotifier(
         keyValueStorageService: keyValueStorageService,
-        authDatasource: authDatasource,
+        authRepository: authRepository,
       );
     });
 
@@ -32,11 +33,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
   static const tokenKey = 'session_token';
 
   final KeyValueStorageService keyValueStorageService;
-  final AuthDatasource authDatasource;
+  final AuthRepository authRepository;
 
   AuthNotifier({
     required this.keyValueStorageService,
-    required this.authDatasource,
+    required this.authRepository,
   }) : super(AuthState()) {
     checkAuthStatus();
   }
@@ -58,16 +59,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return;
       }
 
-      var activeToken = token;
-      try {
-        // La API valida el token y entrega uno nuevo (sesión deslizante de 24 h)
-        activeToken = await authDatasource.refreshToken(token);
-        await keyValueStorageService.setKeyValue<String>(tokenKey, activeToken);
-      } on UnauthorizedException {
+      // La API valida el token y entrega uno nuevo (sesión deslizante de 24 h)
+      final refreshed = await authRepository.refreshToken(token);
+      final String? activeToken = await refreshed.fold(
+        (failure) async => switch (failure.cause) {
+          // Sin red o servidor caído: se confía en el exp local ya verificado
+          final AppException e when e is! UnauthorizedException => token,
+          _ => null,
+        },
+        (newToken) async {
+          await keyValueStorageService.setKeyValue<String>(tokenKey, newToken);
+          return newToken;
+        },
+      );
+
+      if (activeToken == null) {
         await logout();
         return;
-      } on AppException {
-        // Sin red o servidor caído: se confía en el exp local ya verificado
       }
 
       state = state.copyWith(
@@ -79,25 +87,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Inicia sesión contra la API, guarda el JWT y autentica al usuario
+  /// Inicia sesión contra la API, guarda el JWT y autentica al usuario.
+  /// Si falla, [AuthState.errorMessage] explica el motivo.
   Future<void> login(String identifier, String password) async {
-    try {
-      final token = await authDatasource.login(identifier, password);
+    final result = await authRepository.login(identifier, password);
 
-      await keyValueStorageService.setKeyValue<String>(tokenKey, token);
+    await result.fold(
+      (failure) => logout(
+        errorMessage: failure.cause is UnauthorizedException
+            ? 'Usuario o contraseña incorrectos'
+            : failure.messageOr('Ocurrió un error al iniciar sesión'),
+      ),
+      (token) async {
+        final saved = await guard(
+          () => keyValueStorageService.setKeyValue<String>(tokenKey, token),
+        );
 
-      state = state.copyWith(
-        authStatus: AuthStatus.authenticated,
-        token: token,
-        errorMessage: null,
-      );
-    } on UnauthorizedException {
-      await logout(errorMessage: 'Usuario o contraseña incorrectos');
-    } on NetworkException {
-      await logout(errorMessage: 'No hay conexión con el servidor');
-    } catch (e) {
-      await logout(errorMessage: 'Ocurrió un error al iniciar sesión');
-    }
+        await saved.fold(
+          (_) => logout(errorMessage: 'No se pudo guardar tu sesión'),
+          (_) async => state = state.copyWith(
+            authStatus: AuthStatus.authenticated,
+            token: token,
+            errorMessage: null,
+          ),
+        );
+      },
+    );
   }
 
   /// Indica si el claim `exp` del JWT ya pasó. Un token ilegible se considera vencido.

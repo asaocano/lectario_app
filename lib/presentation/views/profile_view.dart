@@ -1,22 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lectario_app/domain/entities/library_activity.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:lectario_app/config/theme/app_theme.dart';
+import 'package:lectario_app/domain/entities/book_preview.dart';
+import 'package:lectario_app/domain/entities/library_stats.dart';
+import 'package:lectario_app/domain/entities/user_profile.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
+import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
 import 'package:lectario_app/presentation/providers/profile/profile_provider.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 import 'package:lectario_app/utils/time_ago.dart';
 
 class ProfileView extends ConsumerWidget {
   const ProfileView({super.key});
 
-  /// Pull to refresh: vuelve a pedir datos del usuario, métricas y actividad.
-  /// Los errores no se propagan: cada sección ya muestra su propio estado de error.
+  /// Pull to refresh: vuelve a pedir datos del usuario y métricas.
+  /// Los errores no se propagan: ya se avisan con el manejador global.
   Future<void> _refresh(WidgetRef ref) async {
     try {
       await Future.wait([
         ref.refresh(profileProvider.future),
         ref.refresh(libraryStatsProvider.future),
-        ref.refresh(recentActivityProvider.future),
+        ref.read(bookshelfProvider.notifier).refresh(),
       ]);
     } catch (_) {}
   }
@@ -72,203 +78,363 @@ class ProfileView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
-    final textStyles = Theme.of(context).textTheme;
 
     final profile = ref.watch(profileProvider);
     final stats = ref.watch(libraryStatsProvider).asData?.value;
 
-    // Mientras carga (o si falla) las cifras se muestran como '-'
-    String count(int? value) => value?.toString() ?? '-';
+    final library = ref.watch(bookshelfProvider);
+    final authors = _topAuthors([
+      ...library.favorites,
+      ...library.read,
+      ...library.wantToRead,
+    ]);
 
-    // Al reactivar las reseñas y la meta: length: 2 y descomentar sus bloques
-    return DefaultTabController(
-      length: 1,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Mi Perfil'),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => _showSettingsSheet(context, ref),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Mi Perfil'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => _showSettingsSheet(context, ref),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => _refresh(ref),
+        child: ListView(
+          // Permite el gesto aunque el contenido sea corto
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          children: [
+            Column(
+              children: [
+                // Avatar y datos del usuario (API: GET users/profile)
+                profile.when(
+                  data: (user) => _Header(user: user),
+                  loading: () => const SizedBox(
+                    height: 72,
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                  error: (_, _) => Column(
+                    children: [
+                      CircleAvatar(
+                        radius: 36,
+                        backgroundColor: colors.primary.withAlpha(30),
+                        child: const Icon(Icons.person_off_outlined),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text('No se pudo cargar tu perfil'),
+                      TextButton(
+                        onPressed: () => ref.invalidate(profileProvider),
+                        child: const Text('Reintentar'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Métricas (API: GET library/stats)
+                // TODO(reseñas): sumar las reseñas cuando existan
+                _ReadingSummary(stats: stats),
+
+                if (library.favorites.isNotEmpty) ...[
+                  const _SectionTitle('Tus favoritos'),
+                  _FavoritesRow(books: library.favorites),
+                ],
+                if (authors.isNotEmpty) ...[
+                  const _SectionTitle('Tus autores'),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final author in authors)
+                          _AuthorTag(name: author.name, id: author.id),
+                      ],
+                    ),
+                  ),
+                ],
+
+                // TODO(meta): barra de progreso de la meta de lectura anual.
+                // Pendiente de definir cómo funcionarán las metas.
+                /*
+              const SizedBox(height: 24),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withAlpha(100),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Meta: 100 libros',
+                          style: textStyles.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          '78/100',
+                          style: textStyles.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: colors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: 0.78,
+                        minHeight: 8,
+                        backgroundColor: colors.surface,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          colors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '78% completado este año',
+                      style: textStyles.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              */
+              ],
             ),
           ],
         ),
-        body: RefreshIndicator(
-          // Acepta el arrastre vertical tanto del encabezado como de la lista
-          // de actividad (la horizontal del TabBarView se ignora)
-          notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-          onRefresh: () => _refresh(ref),
-          child: NestedScrollView(
-            // Permite el gesto aunque el contenido sea corto
-            physics: const AlwaysScrollableScrollPhysics(),
-            headerSliverBuilder: (context, innerBoxIsScrolled) {
-              return [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20.0),
-                    child: Column(
-                      children: [
-                        // Avatar y datos del usuario (API: GET users/profile)
-                        ...profile.when(
-                          data: (user) => [
-                            CircleAvatar(
-                              radius: 50,
-                              backgroundColor: colors.primary.withAlpha(30),
-                              child: Text(
-                                user.initial,
-                                style: textStyles.headlineLarge?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              user.fullName,
-                              style: textStyles.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '@${user.slug}',
-                              style: textStyles.bodyMedium?.copyWith(
-                                color: colors.primary,
-                              ),
-                            ),
-                            if (user.createdAt != null) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                'Miembro desde ${TimeAgo.monthYear(user.createdAt!)}',
-                                style: textStyles.bodySmall?.copyWith(
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ],
-                          loading: () => [
-                            const SizedBox(
-                              height: 100,
-                              child: Center(child: CircularProgressIndicator()),
-                            ),
-                          ],
-                          error: (_, _) => [
-                            CircleAvatar(
-                              radius: 50,
-                              backgroundColor: colors.primary.withAlpha(30),
-                              child: const Icon(Icons.person_off_outlined),
-                            ),
-                            const SizedBox(height: 12),
-                            const Text('No se pudo cargar tu perfil'),
-                            TextButton(
-                              onPressed: () => ref.invalidate(profileProvider),
-                              child: const Text('Reintentar'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
+      ),
+    );
+  }
+}
 
-                        // Tarjetas de métricas (API: GET library/stats)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            _StatCard(
-                              title: count(stats?.read),
-                              subtitle: 'Libros Leídos',
-                            ),
-                            _StatCard(
-                              title: count(stats?.favorites),
-                              subtitle: 'Favoritos',
-                            ),
-                            _StatCard(
-                              title: count(stats?.wantToRead),
-                              subtitle: 'Por leer',
-                            ),
-                            // TODO(reseñas): cuando existan las reseñas
-                            // const _StatCard(title: '12', subtitle: 'Reseñas'),
-                          ],
-                        ),
+/// Los autores con más libros en la biblioteca cargada, del más al menos leído.
+/// [id] es `null` si el libro no trae el autor del catálogo.
+List<({String name, int? id})> _topAuthors(
+  List<BookPreview> books, {
+  int limit = 6,
+}) {
+  final counts = <({String name, int? id}), int>{};
+  for (final book in books) {
+    counts.update(
+      (name: book.author, id: book.authorId),
+      (value) => value + 1,
+      ifAbsent: () => 1,
+    );
+  }
+  final authors = counts.keys.toList()
+    ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+  return authors.take(limit).toList();
+}
 
-                        // TODO(meta): barra de progreso de la meta de lectura anual.
-                        // Pendiente de definir cómo funcionarán las metas.
-                        /*
-                      const SizedBox(height: 24),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerHighest.withAlpha(100),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Meta: 100 libros',
-                                  style: textStyles.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  '78/100',
-                                  style: textStyles.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
-                                value: 0.78,
-                                minHeight: 8,
-                                backgroundColor: colors.surface,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  colors.primary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '78% completado este año',
-                              style: textStyles.bodySmall?.copyWith(
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      */
-                      ],
-                    ),
+class _Header extends StatelessWidget {
+  final UserProfile user;
+
+  const _Header({required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textStyles = Theme.of(context).textTheme;
+
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 36,
+          backgroundColor: colors.secondaryContainer,
+          child: Text(
+            user.initial,
+            style: textStyles.headlineMedium?.copyWith(
+              color: colors.onSecondaryContainer,
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(user.fullName, style: textStyles.titleLarge),
+              Text(
+                '@${user.slug}',
+                style: textStyles.bodyMedium?.copyWith(color: colors.primary),
+              ),
+              if (user.createdAt != null)
+                Text(
+                  'Miembro desde ${TimeAgo.monthYear(user.createdAt!)}',
+                  style: textStyles.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
-                // Pestañas (Tabs) fijas. De momento solo Actividad.
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _SliverAppBarDelegate(
-                    TabBar(
-                      labelColor: colors.primary,
-                      unselectedLabelColor: Colors.grey,
-                      indicatorColor: colors.primary,
-                      tabs: const [
-                        Tab(text: 'Actividad'),
-                        // TODO(reseñas): Tab(text: 'Reseñas'),
-                      ],
-                    ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Los libros leídos como cifra protagonista; debajo, el resto.
+class _ReadingSummary extends StatelessWidget {
+  /// `null` mientras carga (o si falla): las cifras se muestran como '-'.
+  final LibraryStats? stats;
+
+  const _ReadingSummary({required this.stats});
+
+  @override
+  Widget build(BuildContext context) {
+    final textStyles = Theme.of(context).textTheme;
+    final favorites = stats?.favorites;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.green,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            stats?.read.toString() ?? '-',
+            // En Inter: las cifras grandes de Fraunces se leen raras
+            style: GoogleFonts.inter(
+              textStyle: textStyles.displayLarge,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.amber,
+              height: 1,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            stats?.read == 1 ? 'libro leído' : 'libros leídos',
+            style: textStyles.titleMedium?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '${favorites ?? '-'} ${favorites == 1 ? 'favorito' : 'favoritos'}'
+            ' · ${stats?.wantToRead ?? '-'} por leer',
+            style: textStyles.bodyMedium?.copyWith(
+              color: Colors.white.withValues(alpha: 0.8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+
+  const _SectionTitle(this.title);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.only(top: 28, bottom: 12),
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    );
+  }
+}
+
+class _FavoritesRow extends StatelessWidget {
+  final List<BookPreview> books;
+
+  const _FavoritesRow({required this.books});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 150,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: books.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final book = books[index];
+          return Semantics(
+            button: true,
+            label: '${book.title}, ${book.author}',
+            child: GestureDetector(
+              onTap: () => context.push('/home/0/book/', extra: book),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(width: 100, child: RemoteImage(book.coverUrl)),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Etiqueta de un autor. Con [id] se puede tocar para abrir su página, y lo
+/// indica con el borde de color y la flecha; sin él es solo texto.
+class _AuthorTag extends StatelessWidget {
+  final String name;
+  final int? id;
+
+  const _AuthorTag({required this.name, required this.id});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final id = this.id;
+    final label = Text(name, style: Theme.of(context).textTheme.labelLarge);
+
+    if (id == null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: ShapeDecoration(
+          color: colors.surfaceContainer,
+          shape: const StadiumBorder(),
+        ),
+        child: label,
+      );
+    }
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Ver a $name',
+      child: ExcludeSemantics(
+        child: Material(
+          color: colors.surfaceContainer,
+          shape: StadiumBorder(
+            side: BorderSide(color: colors.primary.withValues(alpha: 0.5)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => context.push('/author/$id'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: label),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 16,
+                    color: colors.primary,
                   ),
-                ),
-              ];
-            },
-            body: const TabBarView(
-              children: [
-                _UserActivityList(),
-                // TODO(reseñas): _UserReviewsList(),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -277,171 +443,7 @@ class ProfileView extends ConsumerWidget {
   }
 }
 
-// Widget auxiliar para las tarjetas de estadísticas
-class _StatCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-
-  const _StatCard({required this.title, required this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Expanded(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-        decoration: BoxDecoration(
-          border: Border.all(color: colors.outline.withAlpha(50)),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: colors.primary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// Delegate implementado correctamente para fijar el TabBar bajo el NestedScrollView
-class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
-  final TabBar _tabBar;
-
-  _SliverAppBarDelegate(this._tabBar);
-
-  @override
-  double get minExtent => _tabBar.preferredSize.height;
-
-  @override
-  double get maxExtent => _tabBar.preferredSize.height;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: _tabBar,
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _SliverAppBarDelegate oldDelegate) {
-    return _tabBar != oldDelegate._tabBar;
-  }
-}
-
-// Actividad: últimos 20 libros agregados a la biblioteca (API: GET library?limit=20)
-class _UserActivityList extends ConsumerWidget {
-  const _UserActivityList();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final activity = ref.watch(recentActivityProvider);
-
-    return activity.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('No se pudo cargar tu actividad'),
-            TextButton(
-              onPressed: () => ref.invalidate(recentActivityProvider),
-              child: const Text('Reintentar'),
-            ),
-          ],
-        ),
-      ),
-      data: (items) {
-        if (items.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                'Aún no tienes actividad. Agrega libros a tu biblioteca y aparecerán aquí.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey),
-              ),
-            ),
-          );
-        }
-
-        return ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          itemCount: items.length,
-          itemBuilder: (context, index) => _ActivityTile(item: items[index]),
-        );
-      },
-    );
-  }
-}
-
-class _ActivityTile extends StatelessWidget {
-  final LibraryActivity item;
-
-  const _ActivityTile({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    final cover = item.book.coverUrl;
-
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-      onTap: () => context.push('/home/0/book/', extra: item.book),
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox(
-          width: 45,
-          height: 65,
-          child: cover == null
-              ? Container(
-                  color: Colors.grey.withAlpha(50),
-                  child: const Icon(Icons.book, size: 20),
-                )
-              : Image.network(
-                  cover,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(
-                    color: Colors.grey.withAlpha(50),
-                    child: const Icon(Icons.book, size: 20),
-                  ),
-                ),
-        ),
-      ),
-      title: Text(
-        item.book.title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(
-        'Agregado a "${item.statusName}" • ${TimeAgo.since(item.createdAt)}',
-      ),
-    );
-  }
-}
-
-// TODO(reseñas): pestaña de reseñas, comentada hasta definir la funcionalidad.
+// TODO(reseñas): lista de reseñas, comentada hasta definir la funcionalidad.
 /*
 // Contenido de ejemplo para la pestaña de Reseñas
 class _UserReviewsList extends StatelessWidget {

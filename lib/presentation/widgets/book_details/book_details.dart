@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lectario_app/domain/entities/author.dart';
+import 'package:lectario_app/domain/entities/book.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/presentation/providers/authors/author_provider.dart';
 import 'package:lectario_app/presentation/providers/books/book_details_provider.dart';
 import 'package:lectario_app/presentation/widgets/book_horizontal_listview.dart';
+import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 class BookDetailsSection extends ConsumerStatefulWidget {
   final BookPreview preview;
@@ -24,10 +28,7 @@ class _BookDetailsSectionState extends ConsumerState<BookDetailsSection> {
           .read(bookDetailsProvider.notifier)
           .loadDetails(preview: widget.preview);
 
-      ref.read(authorsProvider.notifier).loadAuthor(widget.preview.authorId);
-      ref
-          .read(authorsProvider.notifier)
-          .loadAuthorBooks(widget.preview.authorId);
+      ref.read(authorsProvider.notifier).load(widget.preview.authorId);
     });
   }
 
@@ -92,7 +93,7 @@ class _BookDetailsSectionState extends ConsumerState<BookDetailsSection> {
                       child: Text(
                         _isSynopsisExpanded ? 'Mostrar menos' : 'Leer más...',
                         style: TextStyle(
-                          color: Theme.of(context).primaryColor,
+                          color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -102,6 +103,11 @@ class _BookDetailsSectionState extends ConsumerState<BookDetailsSection> {
                 ],
               ),
             ),
+            const SizedBox(height: 28),
+          ],
+
+          if (!detailsState.isLoading && detailsState.error.isNotEmpty) ...[
+            Text(detailsState.error),
             const SizedBox(height: 28),
           ],
 
@@ -145,6 +151,7 @@ class _BookDetailsSectionState extends ConsumerState<BookDetailsSection> {
     );
   }
 }
+
 /// Título estandarizado de sección
 class _SectionTitle extends StatelessWidget {
   final String title;
@@ -154,18 +161,14 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 0.2,
-      ),
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 19),
     );
   }
 }
 
 /// Ficha Técnica estilizada como tarjeta de datos
 class _TechnicalSheet extends StatelessWidget {
-  final dynamic book;
+  final Book book;
   const _TechnicalSheet({required this.book});
 
   @override
@@ -185,18 +188,14 @@ class _TechnicalSheet extends StatelessWidget {
           child: Column(
             children: [
               _buildDetailRow(
+                context,
                 Icons.calendar_today_rounded,
                 'Año de publicación',
-                "${book.preview.publishYear}",
+                book.preview.publishYear?.toString() ?? 'Desconocido',
               ),
               const Divider(height: 1, indent: 32),
               _buildDetailRow(
-                Icons.language_rounded,
-                'Idioma original',
-                'Inglés',
-              ),
-              const Divider(height: 1, indent: 32),
-              _buildDetailRow(
+                context,
                 Icons.menu_book_rounded,
                 'Ediciones registradas',
                 book.preview.editions > 1000
@@ -206,18 +205,28 @@ class _TechnicalSheet extends StatelessWidget {
             ],
           ),
         ),
-        if (book.subjects != null && book.subjects.isNotEmpty) ...[
+        if (book.originalTitle != null &&
+            book.originalTitle != book.preview.title) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Título original: ${book.originalTitle}',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 13,
+            ),
+          ),
+        ],
+        if (book.categories.isNotEmpty) ...[
           const SizedBox(height: 20),
           const Text(
-            'Temas Principales',
+            'Categorías',
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8.0,
             runSpacing: 8.0,
-            children: (book.subjects as List)
-                .take(6)
+            children: book.categories
                 .map(
                   (subject) => Container(
                     padding: const EdgeInsets.symmetric(
@@ -225,10 +234,14 @@ class _TechnicalSheet extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor.withAlpha(20),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withAlpha(20),
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(
-                        color: Theme.of(context).primaryColor.withAlpha(40),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withAlpha(40),
                       ),
                     ),
                     child: Row(
@@ -237,15 +250,15 @@ class _TechnicalSheet extends StatelessWidget {
                         Icon(
                           Icons.bookmark_outline_rounded,
                           size: 13,
-                          color: Theme.of(context).primaryColor,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          subject.toString(),
+                          subject,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: Theme.of(context).primaryColor,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],
@@ -260,146 +273,30 @@ class _TechnicalSheet extends StatelessWidget {
   }
 }
 
-/// Tarjeta del Autor con elevación suave y mejor alineación
-class _AuthorCard extends StatelessWidget {
-  final AuthorState authorState;
-  const _AuthorCard({required this.authorState});
-
-  @override
-  Widget build(BuildContext context) {
-    final author = authorState.author!;
-    final textStyles = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.grey.withAlpha(20),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.withAlpha(20)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(30),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: FadeInImage(
-                    width: 75,
-                    height: 75,
-                    fit: BoxFit.cover,
-                    image: NetworkImage(
-                      author.photoId != 0
-                          ? "https://covers.openlibrary.org/a/id/${author.photoId}-L.jpg"
-                          : 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/No-Image-Placeholder.svg/1920px-No-Image-Placeholder.svg.png',
-                    ),
-                    placeholder: const AssetImage('assets/loaders/book.gif'),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      author.name,
-                      style: textStyles.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (author.personalName.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        author.personalName,
-                        style: textStyles.labelSmall?.copyWith(
-                          color: Colors.grey[600],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    if (author.birthDate.isNotEmpty)
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.cake_outlined,
-                            size: 14,
-                            color: Colors.grey[600],
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            author.birthDate,
-                            style: textStyles.bodySmall?.copyWith(
-                              color: Colors.grey[700],
-                            ),
-                          ),
-                        ],
-                      ),
-                    if (author.deathDate.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.church_outlined,
-                            size: 14,
-                            color: Colors.grey[600],
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            author.deathDate,
-                            style: textStyles.bodySmall?.copyWith(
-                              color: Colors.grey[700],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (author.biography.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12.0),
-              child: Divider(height: 1),
-            ),
-            Text(
-              author.biography,
-              maxLines: 6,
-              overflow: TextOverflow.ellipsis,
-              style: textStyles.bodyMedium?.copyWith(
-                height: 1.5,
-                color: Colors.grey[800],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// Helper privado para filas de métricas en la Ficha Técnica
-Widget _buildDetailRow(IconData icon, String label, String value) {
+Widget _buildDetailRow(
+  BuildContext context,
+  IconData icon,
+  String label,
+  String value,
+) {
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: 10.0),
     child: Row(
       children: [
-        Icon(icon, size: 18, color: Colors.grey[600]),
+        Icon(
+          icon,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         const SizedBox(width: 12),
-        Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 13.5)),
+        Text(
+          label,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13.5,
+          ),
+        ),
         const Spacer(),
         Text(
           value,
@@ -412,8 +309,7 @@ Widget _buildDetailRow(IconData icon, String label, String value) {
 
 /// Tarjeta del Autor con biografía expansible ("Leer más...")
 class _AuthorCardSection extends StatefulWidget {
-  final dynamic
-  author; // Pasa el objeto author correspondiente de tu provider/entidad
+  final Author author;
 
   const _AuthorCardSection({required this.author});
 
@@ -454,16 +350,16 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: FadeInImage(
+                  child: RemoteImage(
+                    author.photoUrl,
                     width: 75,
                     height: 75,
-                    fit: BoxFit.cover,
-                    image: NetworkImage(
-                      author.photoId != 0
-                          ? "https://covers.openlibrary.org/a/id/${author.photoId}-L.jpg"
-                          : 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/No-Image-Placeholder.svg/1920px-No-Image-Placeholder.svg.png',
-                    ),
-                    placeholder: const AssetImage('assets/loaders/book.gif'),
+                    fallbackIcon: Icons.person,
+                    // Wikimedia pide identificar al cliente (el navegador no
+                    // permite cambiar este encabezado)
+                    headers: kIsWeb
+                        ? null
+                        : const {'User-Agent': 'book-catalog-client/1.0'},
                   ),
                 ),
               ),
@@ -478,12 +374,12 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    if (author.personalName.isNotEmpty) ...[
+                    if (author.fullName.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        author.personalName,
+                        author.fullName,
                         style: textStyles.labelSmall?.copyWith(
-                          color: Colors.grey[600],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -494,13 +390,17 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                           Icon(
                             Icons.cake_outlined,
                             size: 14,
-                            color: Colors.grey[600],
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             author.birthDate,
                             style: textStyles.bodySmall?.copyWith(
-                              color: Colors.grey[700],
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -512,13 +412,17 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                           Icon(
                             Icons.church_outlined,
                             size: 14,
-                            color: Colors.grey[600],
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             author.deathDate,
                             style: textStyles.bodySmall?.copyWith(
-                              color: Colors.grey[700],
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -541,14 +445,14 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                 overflow: TextOverflow.ellipsis,
                 style: textStyles.bodyMedium?.copyWith(
                   height: 1.5,
-                  color: Colors.grey[800],
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               secondChild: Text(
                 author.biography,
                 style: textStyles.bodyMedium?.copyWith(
                   height: 1.5,
-                  color: Colors.grey[800],
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               crossFadeState: _isBioExpanded
@@ -567,7 +471,7 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                 child: Text(
                   _isBioExpanded ? 'Mostrar menos' : 'Leer más...',
                   style: TextStyle(
-                    color: Theme.of(context).primaryColor,
+                    color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),

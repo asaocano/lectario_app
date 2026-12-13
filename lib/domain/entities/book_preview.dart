@@ -1,8 +1,9 @@
 class BookPreview {
-  final String id;
+  /// Id del libro en el catálogo de Lectario.
+  final int id;
   final String title;
   final String author;
-  final String authorId;
+  final int? authorId;
   final int editions;
   final String? coverUrl;
   final int? publishYear;
@@ -11,7 +12,7 @@ class BookPreview {
     required this.id,
     required this.title,
     required this.author,
-    required this.authorId,
+    this.authorId,
     required this.editions,
     this.coverUrl,
     this.publishYear,

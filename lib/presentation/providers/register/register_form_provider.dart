@@ -1,6 +1,6 @@
+import 'package:lectario_app/domain/repositories/auth/auth_repository.dart';
 import 'package:formz/formz.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
-import 'package:lectario_app/data/datasources/auth/auth_datasource_impl.dart';
 import 'package:lectario_app/domain/entities/pending_registration.dart';
 import 'package:lectario_app/domain/entities/register_form.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
@@ -12,14 +12,14 @@ final registerFormNotifierProvider =
     StateNotifierProvider.autoDispose<RegisterFormNotifier, RegisterFormState>((
       ref,
     ) {
-      final authDatasource = ref.watch(authDatasourceProvider);
-      return RegisterFormNotifier(authDatasource: authDatasource);
+      final authRepository = ref.watch(authRepositoryProvider);
+      return RegisterFormNotifier(authRepository: authRepository);
     });
 
 class RegisterFormNotifier extends StateNotifier<RegisterFormState> {
-  final AuthDatasourceImpl authDatasource;
+  final AuthRepository authRepository;
 
-  RegisterFormNotifier({required this.authDatasource})
+  RegisterFormNotifier({required this.authRepository})
     : super(RegisterFormState());
 
   void onFirstNameChanged(String value) {
@@ -79,29 +79,19 @@ class RegisterFormNotifier extends StateNotifier<RegisterFormState> {
   Future<void> checkSlug() async {
     if (state.slug.value.isEmpty) return;
 
-    try {
-      final result = await authDatasource.checkSlugAvailability(
-        state.slug.value,
-      );
+    final result = await authRepository.checkSlugAvailability(state.slug.value);
+    if (!mounted) return;
 
-      if (!result.isAvailable) {
-        state = state.copyWith(
-          slugErrorMsg:
-              'No disponible. Sugerencia: ${result.suggestedSlug ?? "otro"}',
-        );
-      } else {
-        state = state.copyWith(slugErrorMsg: null);
-      }
-    } on NetworkException {
-      state = state.copyWith(slugErrorMsg: 'No hay conexión con el servidor');
-    } on AppException catch (e) {
-      // Ej: la API rechazó el formato del nombre de usuario (400)
-      state = state.copyWith(
-        slugErrorMsg: e.message ?? 'Error al verificar el nombre de usuario',
-      );
-    } catch (e) {
-      state = state.copyWith(slugErrorMsg: 'Error al verificar el nombre de usuario');
-    }
+    state = state.copyWith(
+      slugErrorMsg: result.fold(
+        // Ej: sin conexión, o la API rechazó el formato (400)
+        (failure) =>
+            failure.messageOr('Error al verificar el nombre de usuario'),
+        (slug) => slug.isAvailable
+            ? null
+            : 'No disponible. Sugerencia: ${slug.suggestedSlug ?? "otro"}',
+      ),
+    );
   }
 
   /// Método de registro que interrumpe el proceso si detecta que el slug está en uso.
@@ -115,38 +105,35 @@ class RegisterFormNotifier extends StateNotifier<RegisterFormState> {
 
     state = state.copyWith(isPosting: true, slugErrorMsg: null);
 
-    try {
-      // Creamos el objeto o mapa que requiere tu datasource para el registro
-      // (Ajusta la entidad RegisterForm según cómo la tengas definida en tu capa de dominio/datos)
-      final formModel = RegisterForm(
-        firstName: state.firstName.value,
-        lastName: state.lastName.value,
-        email: state.email.value,
-        password: state.password.value,
-        slug: state.slug.value,
-        birthDate: state.birthDate,
-      );
+    final formModel = RegisterForm(
+      firstName: state.firstName.value,
+      lastName: state.lastName.value,
+      email: state.email.value,
+      password: state.password.value,
+      slug: state.slug.value,
+      birthDate: state.birthDate,
+    );
 
-      final pending = await authDatasource.register(formModel);
+    final result = await authRepository.register(formModel);
 
-      state = state.copyWith(isPosting: false);
-      return (error: null, pending: pending);
-    } on NetworkException {
-      state = state.copyWith(isPosting: false);
-      return (error: 'No hay conexión con el servidor', pending: null);
-    } on AppException catch (e) {
-      // Ej: correo ya registrado (409) o validaciones del API (400)
-      state = state.copyWith(isPosting: false);
-      return (
-        error: e.message ?? 'No se pudo completar el registro',
-        pending: null,
-      );
-    } catch (e) {
-      // Interrumpe el flujo y muestra el mensaje del datasource (ej: slug en uso)
-      final message = e.toString().replaceAll('Exception: ', '');
-      state = state.copyWith(isPosting: false, slugErrorMsg: message);
-      return (error: message, pending: null);
-    }
+    return result.fold(
+      (failure) {
+        // Ej: correo ya registrado (409) o validaciones del API (400)
+        final message = failure.messageOr('No se pudo completar el registro');
+        if (mounted) {
+          state = state.copyWith(
+            isPosting: false,
+            // Si el problema es el usuario, se marca también en su campo
+            slugErrorMsg: failure.cause is SlugTakenException ? message : null,
+          );
+        }
+        return (error: message, pending: null);
+      },
+      (pending) {
+        if (mounted) state = state.copyWith(isPosting: false);
+        return (error: null, pending: pending);
+      },
+    );
   }
 }
 

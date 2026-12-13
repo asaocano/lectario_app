@@ -1,18 +1,11 @@
-
-
-import 'package:lectario_app/data/models/OpenLibrary/work_open_library_response.dart';
+import 'package:lectario_app/data/mappers/book_preview_mapper.dart';
 import 'package:lectario_app/domain/entities/book.dart';
-import 'package:lectario_app/domain/entities/book_preview.dart';
 
 class BookMapper {
-  static Book toEntity({
-    required WorkOpenLibraryResponse work,
-    required BookPreview preview,
-  }) {
-    return Book(
-      preview: preview,
-      description: work.description,
-      subjects: work.subjects,
-    );
-  }
+  static Book fromJson(Map<String, dynamic> json) => Book(
+    preview: BookPreviewMapper.fromJson(json),
+    originalTitle: json['originalTitle'] as String?,
+    description: json['description'] as String?,
+    categories: List<String>.from(json['categories'] ?? const []),
+  );
 }

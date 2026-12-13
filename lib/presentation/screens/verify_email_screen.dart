@@ -1,3 +1,4 @@
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -5,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lectario_app/core/exceptions/app_exception.dart';
-import 'package:lectario_app/core/exceptions/error_message.dart';
 import 'package:lectario_app/domain/entities/pending_registration.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
 import 'package:lectario_app/presentation/shared/app_toast.dart';
@@ -81,46 +81,68 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
 
     setState(() => _isLoading = true);
 
-    try {
-      await ref
-          .read(authDatasourceProvider)
-          .verifyEmail(userId: widget.pending.userId, code: code);
-      AppToast.success('Correo confirmado. Ya puedes iniciar sesión');
-      if (mounted) context.go('/login');
-    } on NotFoundException {
-      // El preregistro ya no existe (expiró o otra cuenta tomó el correo/usuario)
-      AppToast.error('Tu registro ya no está disponible. Regístrate de nuevo');
-      if (mounted) context.go('/register');
-    } on ConflictException catch (e) {
-      AppToast.error(e.message ?? 'Tu registro ya no está disponible');
-      if (mounted) context.go('/register');
-    } catch (e) {
-      AppToast.error(
-        errorMessageFrom(e, fallback: 'No se pudo confirmar el correo'),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    final result = await ref
+        .read(authRepositoryProvider)
+        .verifyEmail(userId: widget.pending.userId, code: code);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    result.fold(
+      (failure) {
+        switch (failure.cause) {
+          // El preregistro ya no existe (expiró o otra cuenta tomó el correo/usuario)
+          case NotFoundException():
+            _restartRegistration(
+              'Tu registro ya no está disponible. Regístrate de nuevo',
+            );
+          case ConflictException(:final message):
+            _restartRegistration(
+              message ?? 'Tu registro ya no está disponible',
+            );
+          default:
+            ref
+                .read(errorHandlerProvider)
+                .report(failure, fallback: 'No se pudo confirmar el correo');
+        }
+      },
+      (_) {
+        AppToast.success('Correo confirmado. Ya puedes iniciar sesión');
+        context.go('/login');
+      },
+    );
   }
 
   Future<void> _onResendPressed() async {
-    try {
-      await ref
-          .read(authDatasourceProvider)
-          .resendVerification(widget.pending.userId);
-      AppToast.info('Te enviamos un nuevo código');
-      _startCountdown(_resendSeconds);
-    } on NotFoundException {
-      AppToast.error('Tu registro ya no está disponible. Regístrate de nuevo');
-      if (mounted) context.go('/register');
-    } on TooManyRequestsException catch (e) {
-      AppToast.warning(e.message ?? 'Espera un momento para pedir otro código');
-      _startCountdown(_resendSeconds);
-    } catch (e) {
-      AppToast.error(
-        errorMessageFrom(e, fallback: 'No se pudo reenviar el código'),
-      );
-    }
+    final result = await ref
+        .read(authRepositoryProvider)
+        .resendVerification(widget.pending.userId);
+    if (!mounted) return;
+
+    result.fold(
+      (failure) {
+        if (failure.cause is NotFoundException) {
+          _restartRegistration(
+            'Tu registro ya no está disponible. Regístrate de nuevo',
+          );
+          return;
+        }
+        ref
+            .read(errorHandlerProvider)
+            .report(failure, fallback: 'No se pudo reenviar el código');
+        if (failure.cause is TooManyRequestsException) {
+          _startCountdown(_resendSeconds);
+        }
+      },
+      (_) {
+        AppToast.info('Te enviamos un nuevo código');
+        _startCountdown(_resendSeconds);
+      },
+    );
+  }
+
+  void _restartRegistration(String reason) {
+    AppToast.error(reason);
+    context.go('/register');
   }
 
   @override
@@ -129,11 +151,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
+      appBar: AppBar(elevation: 0, scrolledUnderElevation: 0),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -144,14 +162,13 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                 'Confirma tu correo',
                 style: textStyles.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  fontFamily: 'serif',
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Para completar tu registro, ingresa el código de 6 dígitos que enviamos a ${widget.pending.email}.',
                 style: textStyles.bodyMedium?.copyWith(
-                  color: Colors.grey,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
@@ -188,12 +205,12 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   ),
                   onPressed: _isLoading ? null : _onConfirmPressed,
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 22,
                           height: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onPrimary,
                           ),
                         )
                       : const Text(

@@ -1,7 +1,7 @@
+import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lectario_app/core/exceptions/error_message.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_repository_provider.dart';
 import 'package:lectario_app/presentation/shared/app_toast.dart';
 
@@ -38,18 +38,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
 
-    try {
-      await ref.read(authDatasourceProvider).forgotPassword(email);
-      if (!mounted) return;
-      AppToast.info('Si el correo está registrado, recibirás un código');
-      context.push('/reset-password', extra: email);
-    } catch (e) {
-      AppToast.error(
-        errorMessageFrom(e, fallback: 'No se pudo enviar el código'),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    final result = await ref.read(authRepositoryProvider).forgotPassword(email);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    result.fold(
+      (failure) => ref
+          .read(errorHandlerProvider)
+          .report(failure, fallback: 'No se pudo enviar el código'),
+      (_) {
+        AppToast.info('Si el correo está registrado, recibirás un código');
+        context.push('/reset-password', extra: email);
+      },
+    );
   }
 
   @override
@@ -58,11 +59,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
+      appBar: AppBar(elevation: 0, scrolledUnderElevation: 0),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -73,14 +70,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 'Recupera tu contraseña',
                 style: textStyles.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  fontFamily: 'serif',
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Ingresa el correo con el que te registraste y te enviaremos un código de 6 dígitos.',
                 style: textStyles.bodyMedium?.copyWith(
-                  color: Colors.grey,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
@@ -116,12 +112,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   ),
                   onPressed: _isLoading ? null : _onSendPressed,
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 22,
                           height: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onPrimary,
                           ),
                         )
                       : const Text(

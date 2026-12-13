@@ -1,3 +1,4 @@
+import 'package:lectario_app/core/errors/failure.dart';
 import 'package:lectario_app/domain/entities/user_profile.dart';
 
 import 'package:lectario_app/domain/datasources/auth/auth_datasource.dart';
@@ -11,56 +12,59 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl({required this.authDatasource});
 
   @override
-  Future<String> login(String identifier, String password) {
-    return authDatasource.login(identifier, password);
+  Result<String> login(String identifier, String password) {
+    return guard(() => authDatasource.login(identifier, password));
   }
 
   @override
-  Future<String> refreshToken(String token) {
-    return authDatasource.refreshToken(token);
+  Result<String> refreshToken(String token) {
+    return guard(() => authDatasource.refreshToken(token));
   }
 
   @override
-  Future<void> forgotPassword(String email) {
-    return authDatasource.forgotPassword(email);
+  Result<void> forgotPassword(String email) {
+    return guard(() => authDatasource.forgotPassword(email));
   }
 
   @override
-  Future<void> resetPassword({
+  Result<void> resetPassword({
     required String email,
     required String code,
     required String password,
   }) {
-    return authDatasource.resetPassword(
-      email: email,
-      code: code,
-      password: password,
+    return guard(
+      () => authDatasource.resetPassword(
+        email: email,
+        code: code,
+        password: password,
+      ),
     );
   }
 
   @override
-  Future<UserProfile> getProfile() {
-    return authDatasource.getProfile();
+  Result<UserProfile> getProfile() {
+    return guard(() => authDatasource.getProfile());
   }
 
   @override
-  Future<PendingRegistration> register(RegisterForm registerForm) {
-    return authDatasource.register(registerForm);
+  Result<PendingRegistration> register(RegisterForm registerForm) {
+    return guard(() => authDatasource.register(registerForm));
   }
 
   @override
-  Future<void> verifyEmail({required int userId, required String code}) {
-    return authDatasource.verifyEmail(userId: userId, code: code);
+  Result<void> verifyEmail({required int userId, required String code}) {
+    return guard(() => authDatasource.verifyEmail(userId: userId, code: code));
   }
 
   @override
-  Future<void> resendVerification(int userId) {
-    return authDatasource.resendVerification(userId);
+  Result<void> resendVerification(int userId) {
+    return guard(() => authDatasource.resendVerification(userId));
   }
 
   @override
-  Future<({bool isAvailable, String? suggestedSlug})> checkSlugAvailability(String slug) {
-    return authDatasource.checkSlugAvailability(slug);
+  Result<({bool isAvailable, String? suggestedSlug})> checkSlugAvailability(
+    String slug,
+  ) {
+    return guard(() => authDatasource.checkSlugAvailability(slug));
   }
-
 }

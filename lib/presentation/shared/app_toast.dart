@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:lectario_app/config/theme/app_theme.dart';
 
 /// Llave del widget que envuelve toda la app dentro de un [Overlay] propio
 /// (ver `builder` en main.dart). Su contexto siempre tiene un Overlay como
@@ -14,7 +15,9 @@ final GlobalKey toastHostKey = GlobalKey();
 Widget toastHost(Widget child) {
   return Overlay(
     initialEntries: [
-      OverlayEntry(builder: (_) => Builder(key: toastHostKey, builder: (_) => child)),
+      OverlayEntry(
+        builder: (_) => Builder(key: toastHostKey, builder: (_) => child),
+      ),
     ],
   );
 }
@@ -27,12 +30,12 @@ enum ToastType { success, error, warning, info }
 class AppToast {
   AppToast._();
 
-  static void success(String message) => _show(message, ToastType.success);
-  static void error(String message) => _show(message, ToastType.error);
-  static void warning(String message) => _show(message, ToastType.warning);
-  static void info(String message) => _show(message, ToastType.info);
+  static void success(String message) => show(message, ToastType.success);
+  static void error(String message) => show(message, ToastType.error);
+  static void warning(String message) => show(message, ToastType.warning);
+  static void info(String message) => show(message, ToastType.info);
 
-  static void _show(String message, ToastType type) {
+  static void show(String message, ToastType type) {
     final overlayContext = toastHostKey.currentContext;
     if (overlayContext == null) return;
 
@@ -74,7 +77,7 @@ class _ToastStyle {
       Icons.warning_amber_rounded,
     ),
     ToastType.info => const _ToastStyle(
-      Color(0xFF2862F5),
+      AppTheme.green,
       Colors.white,
       Icons.info_outline_rounded,
     ),
