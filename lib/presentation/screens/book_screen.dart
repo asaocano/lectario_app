@@ -8,7 +8,9 @@ import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/enums/bookshelf_status.dart';
 import 'package:lectario_app/presentation/providers/books/book_details_provider.dart';
 import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
+import 'package:lectario_app/presentation/providers/reviews/review_provider.dart';
 import 'package:lectario_app/presentation/widgets/book_details/book_details.dart';
+import 'package:lectario_app/presentation/widgets/review/review_sheet.dart';
 import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
 class BookScreen extends StatelessWidget {
@@ -20,6 +22,7 @@ class BookScreen extends StatelessWidget {
     final preview = GoRouterState.of(context).extra as BookPreview;
 
     return Scaffold(
+      floatingActionButton: _ReviewButton(preview: preview),
       body: CustomScrollView(
         physics: const ClampingScrollPhysics(),
         slivers: [
@@ -38,10 +41,54 @@ class BookScreen extends StatelessWidget {
               children: [
                 _BookActions(preview: preview),
                 BookDetailsSection(preview: preview),
+                // Espacio para que el botón flotante no tape el final
+                const SizedBox(height: 80),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Botón flotante para reseñar el libro, o para ver y editar la reseña que el
+/// usuario ya hizo. Hasta saber si ya existe una no se ofrece, porque al
+/// guardar se podría pisar sin querer.
+class _ReviewButton extends ConsumerWidget {
+  final BookPreview preview;
+
+  const _ReviewButton({required this.preview});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final review = ref.watch(myReviewProvider(preview.id));
+
+    // Con error se avisó al usuario; el botón permite volver a intentarlo
+    if (review.hasError && !review.isLoading) {
+      return FloatingActionButton.extended(
+        heroTag: 'review',
+        onPressed: () => ref.invalidate(myReviewProvider(preview.id)),
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('Reintentar reseña'),
+      );
+    }
+    if (!review.hasValue) return const SizedBox.shrink();
+
+    final current = review.requireValue;
+    return FloatingActionButton.extended(
+      heroTag: 'review',
+      onPressed: () => showReviewSheet(
+        context,
+        bookId: preview.id,
+        bookTitle: preview.title,
+        current: current,
+      ),
+      icon: Icon(
+        current == null ? Icons.star_outline_rounded : Icons.star_rounded,
+      ),
+      label: Text(
+        current == null ? 'Reseñar' : 'Tu reseña · ${current.rating}',
       ),
     );
   }

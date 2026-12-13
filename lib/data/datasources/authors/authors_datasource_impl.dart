@@ -20,9 +20,13 @@ class AuthorsDatasourceImpl implements AuthorsDatasource {
   }
 
   @override
-  Future<List<BookPreview>> getBooksByAuthor(int authorId) async {
+  Future<List<BookPreview>> getBooksByAuthor(
+    int authorId, {
+    bool random = false,
+  }) async {
     final response = await apiClient.get<List<dynamic>>(
       'authors/$authorId/books',
+      queryParams: random ? {'random': true} : null,
     );
 
     return BookPreviewMapper.fromJsonList(response.data);

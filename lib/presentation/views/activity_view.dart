@@ -9,10 +9,10 @@ import 'package:lectario_app/presentation/shared/custom_appbar.dart';
 import 'package:lectario_app/presentation/widgets/remote_image.dart';
 import 'package:lectario_app/utils/time_ago.dart';
 
-/// Pantalla inicial: saludo, el último libro agregado y la actividad reciente.
+/// Pantalla inicial: saludo, el último movimiento y la actividad reciente.
 ///
-/// Por ahora solo incluye los libros que el propio usuario agregó a su
-/// biblioteca; la API todavía no tiene actividad de otros lectores.
+/// Incluye los libros que el propio usuario agregó a su biblioteca y sus
+/// reseñas; la API todavía no tiene actividad de otros lectores.
 class ActivityView extends ConsumerWidget {
   const ActivityView({super.key});
 
@@ -78,24 +78,23 @@ class ActivityView extends ConsumerWidget {
                         SliverToBoxAdapter(
                           child: _FeaturedBook(item: items.first),
                         ),
-                        if (items.length > 1) ...[
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
-                              child: Text(
-                                'Tu actividad',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
+                        // La lista es el historial completo: incluye también
+                        // el movimiento destacado
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 24, 4, 4),
+                            child: Text(
+                              'Tu actividad',
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                           ),
-                          SliverList.separated(
-                            itemCount: items.length - 1,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (_, index) =>
-                                _ActivityRow(item: items[index + 1]),
-                          ),
-                        ],
+                        ),
+                        SliverList.separated(
+                          itemCount: items.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (_, index) =>
+                              _ActivityRow(item: items[index]),
+                        ),
                       ],
                     ),
                   ),
@@ -145,7 +144,7 @@ class _Message extends StatelessWidget {
   }
 }
 
-/// El libro agregado más recientemente, en grande.
+/// El movimiento más reciente, en grande.
 class _FeaturedBook extends StatelessWidget {
   final LibraryActivity item;
 
@@ -173,7 +172,9 @@ class _FeaturedBook extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Lo último que agregaste',
+                      item.isReview
+                          ? 'Tu última reseña'
+                          : 'Lo último que agregaste',
                       style: textStyles.labelMedium?.copyWith(
                         color: AppTheme.amber,
                       ),
@@ -197,8 +198,12 @@ class _FeaturedBook extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    if (item.rating case final rating?) ...[
+                      _RatingStars(rating: rating, size: 18),
+                      const SizedBox(height: 4),
+                    ],
                     Text(
-                      '${item.statusName} · ${TimeAgo.since(item.createdAt)}',
+                      '${item.action} · ${TimeAgo.since(item.createdAt)}',
                       style: textStyles.bodySmall?.copyWith(
                         color: Colors.white.withValues(alpha: 0.7),
                       ),
@@ -230,6 +235,7 @@ class _ActivityRow extends StatelessWidget {
       1 => (Icons.bookmark_add_rounded, Colors.orange),
       2 => (Icons.favorite, Colors.red),
       3 => (Icons.bookmark_added, Colors.green),
+      _ when item.isReview => (Icons.rate_review_rounded, colors.primary),
       _ => (Icons.bookmark, muted),
     };
 
@@ -265,7 +271,7 @@ class _ActivityRow extends StatelessWidget {
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          '${item.statusName} · '
+                          '${item.action} · '
                           '${TimeAgo.since(item.createdAt)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -274,11 +280,52 @@ class _ActivityRow extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (item.rating case final rating?) ...[
+                    const SizedBox(height: 4),
+                    _RatingStars(rating: rating, size: 14),
+                  ],
+                  if (item.comment.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '“${item.comment}”',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textStyles.bodySmall?.copyWith(
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Puntaje de una reseña como estrellas, de solo lectura.
+class _RatingStars extends StatelessWidget {
+  final int rating;
+  final double size;
+
+  const _RatingStars({required this.rating, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '$rating de 5 estrellas',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var value = 1; value <= 5; value++)
+            Icon(
+              value <= rating ? Icons.star_rounded : Icons.star_outline_rounded,
+              size: size,
+              color: AppTheme.amber,
+            ),
+        ],
       ),
     );
   }

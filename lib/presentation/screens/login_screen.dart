@@ -63,7 +63,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             children: [
               // Título principal con toque literario/elegante
               Text(
-                'Bienvenido de nuevo',
+                'Bienvenido a Lectario',
                 style: textStyles.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),

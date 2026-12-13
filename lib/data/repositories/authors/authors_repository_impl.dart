@@ -15,7 +15,10 @@ class AuthorsRepositoryImpl implements AuthorsRepository {
   }
 
   @override
-  Result<List<BookPreview>> getBooksByAuthor(int authorId) {
-    return guard(() => datasource.getBooksByAuthor(authorId));
+  Result<List<BookPreview>> getBooksByAuthor(
+    int authorId, {
+    bool random = false,
+  }) {
+    return guard(() => datasource.getBooksByAuthor(authorId, random: random));
   }
 }

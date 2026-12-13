@@ -74,12 +74,22 @@ class _RemoteImageState extends State<RemoteImage> {
     widget.loading ?? Image.asset('assets/loaders/book.gif', fit: widget.fit),
   );
 
-  Widget _fallback() => _sized(
-    ColoredBox(
-      color: Colors.grey.withAlpha(50),
-      child: Center(child: Icon(widget.fallbackIcon, color: Colors.grey)),
-    ),
-  );
+  Widget _fallback() {
+    final placeholder = _sized(
+      ColoredBox(
+        color: Colors.grey.withAlpha(50),
+        child: Center(child: Icon(widget.fallbackIcon, color: Colors.grey)),
+      ),
+    );
+    // Sin ancho propio, con solo el alto fijado, quedaría una tira de 1 px:
+    // se le da la proporción de una portada.
+    if (widget.width != null) return placeholder;
+    return LayoutBuilder(
+      builder: (_, constraints) => constraints.hasTightHeight
+          ? AspectRatio(aspectRatio: 2 / 3, child: placeholder)
+          : placeholder,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

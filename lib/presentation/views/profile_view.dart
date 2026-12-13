@@ -149,7 +149,8 @@ class ProfileView extends ConsumerWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (final author in authors) _AuthorTag(author),
+                        for (final author in authors)
+                          _AuthorTag(name: author.name, id: author.id),
                       ],
                     ),
                   ),
@@ -219,10 +220,18 @@ class ProfileView extends ConsumerWidget {
 }
 
 /// Los autores con más libros en la biblioteca cargada, del más al menos leído.
-List<String> _topAuthors(List<BookPreview> books, {int limit = 6}) {
-  final counts = <String, int>{};
+/// [id] es `null` si el libro no trae el autor del catálogo.
+List<({String name, int? id})> _topAuthors(
+  List<BookPreview> books, {
+  int limit = 6,
+}) {
+  final counts = <({String name, int? id}), int>{};
   for (final book in books) {
-    counts.update(book.author, (value) => value + 1, ifAbsent: () => 1);
+    counts.update(
+      (name: book.author, id: book.authorId),
+      (value) => value + 1,
+      ifAbsent: () => 1,
+    );
   }
   final authors = counts.keys.toList()
     ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
@@ -374,22 +383,62 @@ class _FavoritesRow extends StatelessWidget {
   }
 }
 
+/// Etiqueta de un autor. Con [id] se puede tocar para abrir su página, y lo
+/// indica con el borde de color y la flecha; sin él es solo texto.
 class _AuthorTag extends StatelessWidget {
   final String name;
+  final int? id;
 
-  const _AuthorTag(this.name);
+  const _AuthorTag({required this.name, required this.id});
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final id = this.id;
+    final label = Text(name, style: Theme.of(context).textTheme.labelLarge);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: ShapeDecoration(
-        color: colors.surfaceContainer,
-        shape: const StadiumBorder(),
+    if (id == null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: ShapeDecoration(
+          color: colors.surfaceContainer,
+          shape: const StadiumBorder(),
+        ),
+        child: label,
+      );
+    }
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Ver a $name',
+      child: ExcludeSemantics(
+        child: Material(
+          color: colors.surfaceContainer,
+          shape: StadiumBorder(
+            side: BorderSide(color: colors.primary.withValues(alpha: 0.5)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => context.push('/author/$id'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: label),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 16,
+                    color: colors.primary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
-      child: Text(name, style: Theme.of(context).textTheme.labelLarge),
     );
   }
 }

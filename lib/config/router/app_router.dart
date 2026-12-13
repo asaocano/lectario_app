@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lectario_app/config/router/app_router_notifier.dart';
 import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
+import 'package:lectario_app/presentation/screens/author_screen.dart';
 import 'package:lectario_app/presentation/screens/book_screen.dart';
 import 'package:lectario_app/presentation/screens/forgot_password_screen.dart';
 import 'package:lectario_app/presentation/screens/home_screen.dart';
@@ -72,6 +73,15 @@ final goRouterProvider = Provider((ref) {
             },
           ),
         ],
+      ),
+      GoRoute(
+        path: '/author/:id',
+        name: AuthorScreen.name,
+        // Un id que no es número no lleva a ningún autor
+        redirect: (context, state) =>
+            int.tryParse(state.pathParameters['id'] ?? '') == null ? '/' : null,
+        builder: (context, state) =>
+            AuthorScreen(authorId: int.parse(state.pathParameters['id']!)),
       ),
       GoRoute(
         path: '/login',

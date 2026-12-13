@@ -81,20 +81,59 @@ void main() {
 
     expect(find.text('Hola, Ana'), findsOneWidget);
     expect(find.text('Lo último que agregaste'), findsOneWidget);
-    expect(find.text('Rayuela'), findsOneWidget);
-    expect(find.text('Tu actividad'), findsNothing);
+    // Destacado y también en la lista
+    expect(find.text('Rayuela'), findsNWidgets(2));
+    expect(find.text('Tu actividad'), findsOneWidget);
     for (final label in ['Descubre', 'Mi librero', 'Perfil']) {
       expect(find.text(label), findsOneWidget);
     }
   });
 
-  testWidgets('los demás libros se listan sin repetir el destacado', (
+  testWidgets('un libro aparece una vez por cada acción realizada', (
     tester,
   ) async {
-    await pumpActivity(tester, [added(1, 'Rayuela'), added(2, 'Bestiario')]);
+    final book = BookPreview(
+      id: 1,
+      title: 'Rayuela',
+      author: 'Cortázar',
+      editions: 1,
+    );
 
-    expect(find.text('Tu actividad'), findsOneWidget);
-    expect(find.text('Rayuela'), findsOneWidget);
-    expect(find.text('Bestiario'), findsOneWidget);
+    await pumpActivity(tester, [
+      LibraryActivity.review(book: book, rating: 5, createdAt: DateTime.now()),
+      added(1, 'Rayuela'),
+    ]);
+
+    // Una vez destacado y dos en la lista
+    expect(find.text('Rayuela'), findsNWidgets(3));
+    expect(find.textContaining('Reseñaste este libro ·'), findsNWidgets(2));
+    expect(find.textContaining('Agregado a Favoritos ·'), findsOneWidget);
+  });
+
+  testWidgets('las reseñas aparecen con puntaje y opinión', (tester) async {
+    LibraryActivity review(int id, String title, {String comment = ''}) =>
+        LibraryActivity.review(
+          book: BookPreview(
+            id: id,
+            title: title,
+            author: 'Cortázar',
+            editions: 1,
+          ),
+          rating: 4,
+          comment: comment,
+          createdAt: DateTime.now(),
+        );
+
+    await pumpActivity(tester, [
+      review(1, 'Rayuela'),
+      review(2, 'Bestiario', comment: 'Muy bueno'),
+    ]);
+
+    expect(find.text('Tu última reseña'), findsOneWidget);
+    expect(find.text('Lo último que agregaste'), findsNothing);
+    expect(find.text('“Muy bueno”'), findsOneWidget);
+    // 4 estrellas en la tarjeta destacada y 4 en cada fila
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(12));
+    expect(find.textContaining('Reseñaste este libro ·'), findsNWidgets(3));
   });
 }

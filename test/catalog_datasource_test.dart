@@ -72,7 +72,7 @@ void main() {
   });
 
   test('autor con campos nulos', () async {
-    adapter.routes['/api/v1/authors/2'] = {'name': 'Stephen King', 'fullName': null, 'photoUrl': null};
+    adapter.routes['/api/v1/authors/2'] = {'id': 2, 'name': 'Stephen King', 'fullName': null, 'photoUrl': null};
 
     final author = await authors.getAuthorById(2);
 

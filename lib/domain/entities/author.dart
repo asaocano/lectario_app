@@ -1,4 +1,5 @@
 class Author {
+  final int id;
   final String name;
   final String fullName;
   final String birthDate;
@@ -7,6 +8,7 @@ class Author {
   final String? photoUrl;
 
   Author({
+    required this.id,
     required this.name,
     this.fullName = '',
     this.birthDate = '',
