@@ -29,13 +29,15 @@ class MainApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-
-    final appRouterProvider = ref.watch(goRouterProvider); //Se obtiene el provider para el router
+    final appRouterProvider = ref.watch(
+      goRouterProvider,
+    ); //Se obtiene el provider para el router
 
     return MaterialApp.router(
       routerConfig: appRouterProvider,
       debugShowCheckedModeBanner: false,
       theme: AppTheme().getTheme(),
+      darkTheme: AppTheme().getDarkTheme(),
       builder: (context, child) => toastHost(child ?? const SizedBox.shrink()),
     );
   }

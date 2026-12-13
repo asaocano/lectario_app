@@ -93,7 +93,7 @@ class _BookDetailsSectionState extends ConsumerState<BookDetailsSection> {
                       child: Text(
                         _isSynopsisExpanded ? 'Mostrar menos' : 'Leer más...',
                         style: TextStyle(
-                          color: Theme.of(context).primaryColor,
+                          color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -161,11 +161,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 0.2,
-      ),
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 19),
     );
   }
 }
@@ -192,12 +188,14 @@ class _TechnicalSheet extends StatelessWidget {
           child: Column(
             children: [
               _buildDetailRow(
+                context,
                 Icons.calendar_today_rounded,
                 'Año de publicación',
                 book.preview.publishYear?.toString() ?? 'Desconocido',
               ),
               const Divider(height: 1, indent: 32),
               _buildDetailRow(
+                context,
                 Icons.menu_book_rounded,
                 'Ediciones registradas',
                 book.preview.editions > 1000
@@ -212,7 +210,10 @@ class _TechnicalSheet extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Título original: ${book.originalTitle}',
-            style: TextStyle(color: Colors.grey[600], fontSize: 13),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 13,
+            ),
           ),
         ],
         if (book.categories.isNotEmpty) ...[
@@ -233,10 +234,14 @@ class _TechnicalSheet extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor.withAlpha(20),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withAlpha(20),
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(
-                        color: Theme.of(context).primaryColor.withAlpha(40),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withAlpha(40),
                       ),
                     ),
                     child: Row(
@@ -245,7 +250,7 @@ class _TechnicalSheet extends StatelessWidget {
                         Icon(
                           Icons.bookmark_outline_rounded,
                           size: 13,
-                          color: Theme.of(context).primaryColor,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                         const SizedBox(width: 5),
                         Text(
@@ -253,7 +258,7 @@ class _TechnicalSheet extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: Theme.of(context).primaryColor,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],
@@ -269,14 +274,29 @@ class _TechnicalSheet extends StatelessWidget {
 }
 
 /// Helper privado para filas de métricas en la Ficha Técnica
-Widget _buildDetailRow(IconData icon, String label, String value) {
+Widget _buildDetailRow(
+  BuildContext context,
+  IconData icon,
+  String label,
+  String value,
+) {
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: 10.0),
     child: Row(
       children: [
-        Icon(icon, size: 18, color: Colors.grey[600]),
+        Icon(
+          icon,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         const SizedBox(width: 12),
-        Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 13.5)),
+        Text(
+          label,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13.5,
+          ),
+        ),
         const Spacer(),
         Text(
           value,
@@ -359,7 +379,7 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                       Text(
                         author.fullName,
                         style: textStyles.labelSmall?.copyWith(
-                          color: Colors.grey[600],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -370,13 +390,17 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                           Icon(
                             Icons.cake_outlined,
                             size: 14,
-                            color: Colors.grey[600],
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             author.birthDate,
                             style: textStyles.bodySmall?.copyWith(
-                              color: Colors.grey[700],
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -388,13 +412,17 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                           Icon(
                             Icons.church_outlined,
                             size: 14,
-                            color: Colors.grey[600],
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             author.deathDate,
                             style: textStyles.bodySmall?.copyWith(
-                              color: Colors.grey[700],
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -417,14 +445,14 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                 overflow: TextOverflow.ellipsis,
                 style: textStyles.bodyMedium?.copyWith(
                   height: 1.5,
-                  color: Colors.grey[800],
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               secondChild: Text(
                 author.biography,
                 style: textStyles.bodyMedium?.copyWith(
                   height: 1.5,
-                  color: Colors.grey[800],
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               crossFadeState: _isBioExpanded
@@ -443,7 +471,7 @@ class _AuthorCardSectionState extends State<_AuthorCardSection> {
                 child: Text(
                   _isBioExpanded ? 'Mostrar menos' : 'Leer más...',
                   style: TextStyle(
-                    color: Theme.of(context).primaryColor,
+                    color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),

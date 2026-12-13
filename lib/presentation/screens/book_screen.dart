@@ -1,7 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lectario_app/config/theme/app_theme.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
 import 'package:lectario_app/domain/enums/bookshelf_status.dart';
 import 'package:lectario_app/presentation/providers/books/book_details_provider.dart';
@@ -75,6 +77,8 @@ class _CustomSliverAppBar extends ConsumerWidget {
       // Remueve las sombras predeterminadas de la barra cuando está expandida o colapsada.
       elevation: 0,
       scrolledUnderElevation: 0,
+      // La portada siempre es oscura arriba: hora y batería en claro
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       // Mantiene la barra fija en la parte superior como un contenedor compacto al hacer scroll vertical.
       pinned: true,
       //Desaparecen los botones de navegación y los tabs toman ese espacio disponible para que no se empalmen
@@ -168,7 +172,7 @@ class _CustomSliverAppBar extends ConsumerWidget {
                         colors: [
                           Colors.transparent,
                           // Color oscuro base de tu app (ej. #090D16 con un Alfa de 242 para 95% opacidad).
-                          const Color.fromARGB(242, 9, 13, 22),
+                          AppTheme.ink.withAlpha(242),
                         ],
                       ),
                     ),
@@ -192,14 +196,8 @@ class _CustomSliverAppBar extends ConsumerWidget {
                       Text(
                         preview.title,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily:
-                              'serif', // Le otorga el estilo tipográfico clásico/literario.
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
-                        ),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(color: Colors.white),
                         // CONTROL DE OVERFLOW: Si el título es muy largo, se restringe a 2 líneas
                         // y el excedente se corta inyectando tres puntos suspensivos (...) automáticamente.
                         maxLines: 2,

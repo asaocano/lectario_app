@@ -6,12 +6,19 @@ import 'package:lectario_app/presentation/delegates/search_book_delegate.dart';
 import 'package:lectario_app/presentation/providers/search/search_books_provider.dart';
 
 class CustomAppbar extends ConsumerWidget {
-  const CustomAppbar({super.key});
+  /// Nombre de la sección que se está viendo.
+  final String title;
+
+  /// Título grande y sin icono, para el saludo de Inicio.
+  final bool large;
+
+  const CustomAppbar({super.key, required this.title, this.large = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
-    final titleStyle = Theme.of(context).textTheme.titleMedium;
+    final textTheme = Theme.of(context).textTheme;
+    final titleStyle = large ? textTheme.headlineSmall : textTheme.titleMedium;
 
     //TODO: Cambiar diseño de appbar
     return SafeArea(
@@ -22,10 +29,20 @@ class CustomAppbar extends ConsumerWidget {
           width: double.infinity,
           child: Row(
             children: [
-              Icon(Icons.book, color: colors.primary),
-              const SizedBox(width: 5),
-              Center(child: Text("Lectario", style: titleStyle)),
-              const Spacer(),
+              if (large)
+                const SizedBox(width: 6)
+              else ...[
+                Icon(Icons.book, color: colors.primary),
+                const SizedBox(width: 5),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: titleStyle,
+                ),
+              ),
               IconButton(
                 onPressed: () async {
                   final searchedBooks = ref.read(searchedBooksProvider);

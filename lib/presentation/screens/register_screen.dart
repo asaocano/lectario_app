@@ -16,11 +16,7 @@ class RegisterScreen extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
+      appBar: AppBar(elevation: 0, scrolledUnderElevation: 0),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
@@ -32,14 +28,13 @@ class RegisterScreen extends ConsumerWidget {
                 'Únete a Lectario',
                 style: textStyles.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  fontFamily: 'serif',
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Crea tu cuenta para guardar tus lecturas, reseñas y metas.',
                 style: textStyles.bodyMedium?.copyWith(
-                  color: Colors.grey,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
@@ -50,7 +45,9 @@ class RegisterScreen extends ConsumerWidget {
                 onChanged: notifier.onFirstNameChanged,
                 decoration: InputDecoration(
                   labelText: 'Nombre(s)',
-                  errorText: registerForm.firstName.isNotValid && !registerForm.firstName.isPure
+                  errorText:
+                      registerForm.firstName.isNotValid &&
+                          !registerForm.firstName.isPure
                       ? registerForm.firstName.errorMessage
                       : null,
                   border: OutlineInputBorder(
@@ -69,7 +66,9 @@ class RegisterScreen extends ConsumerWidget {
                 onChanged: notifier.onLastNameChanged,
                 decoration: InputDecoration(
                   labelText: 'Apellido(s)',
-                  errorText: registerForm.lastName.isNotValid && !registerForm.lastName.isPure
+                  errorText:
+                      registerForm.lastName.isNotValid &&
+                          !registerForm.lastName.isPure
                       ? registerForm.lastName.errorMessage
                       : null,
                   border: OutlineInputBorder(
@@ -93,7 +92,9 @@ class RegisterScreen extends ConsumerWidget {
                       decoration: InputDecoration(
                         labelText: 'Slug (Usuario único)',
                         hintText: 'ej. mi_user.01',
-                        errorText: registerForm.slug.isNotValid && !registerForm.slug.isPure
+                        errorText:
+                            registerForm.slug.isNotValid &&
+                                !registerForm.slug.isPure
                             ? registerForm.slug.errorMessage
                             : registerForm.slugErrorMsg,
                         border: OutlineInputBorder(
@@ -101,7 +102,9 @@ class RegisterScreen extends ConsumerWidget {
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(color: colors.outline.withAlpha(50)),
+                          borderSide: BorderSide(
+                            color: colors.outline.withAlpha(50),
+                          ),
                         ),
                         prefixIcon: const Icon(Icons.alternate_email),
                       ),
@@ -145,7 +148,9 @@ class RegisterScreen extends ConsumerWidget {
                 keyboardType: TextInputType.emailAddress,
                 decoration: InputDecoration(
                   labelText: 'Correo electrónico',
-                  errorText: registerForm.email.isNotValid && !registerForm.email.isPure
+                  errorText:
+                      registerForm.email.isNotValid &&
+                          !registerForm.email.isPure
                       ? registerForm.email.errorMessage
                       : null,
                   border: OutlineInputBorder(
@@ -166,7 +171,9 @@ class RegisterScreen extends ConsumerWidget {
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: 'Contraseña',
-                  errorText: registerForm.password.isNotValid && !registerForm.password.isPure
+                  errorText:
+                      registerForm.password.isNotValid &&
+                          !registerForm.password.isPure
                       ? registerForm.password.errorMessage
                       : null,
                   border: OutlineInputBorder(
@@ -187,7 +194,8 @@ class RegisterScreen extends ConsumerWidget {
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: 'Confirmar Contraseña',
-                  errorText: (!registerForm.confirmPassword.isPure &&
+                  errorText:
+                      (!registerForm.confirmPassword.isPure &&
                           registerForm.password.value !=
                               registerForm.confirmPassword.value)
                       ? 'Las contraseñas no coinciden'
@@ -233,8 +241,9 @@ class RegisterScreen extends ConsumerWidget {
                     lastDate: DateTime.now(),
                   );
                   if (pickedDate != null) {
-                    final formattedDate =
-                        pickedDate.toIso8601String().split('T')[0];
+                    final formattedDate = pickedDate.toIso8601String().split(
+                      'T',
+                    )[0];
                     notifier.onBirthDateChanged(formattedDate);
                   }
                 },
@@ -261,16 +270,19 @@ class RegisterScreen extends ConsumerWidget {
                           }
                           // El registro se completa al confirmar el correo con el código
                           if (context.mounted) {
-                            context.push('/verify-email', extra: result.pending);
+                            context.push(
+                              '/verify-email',
+                              extra: result.pending,
+                            );
                           }
                         },
                   child: registerForm.isPosting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 22,
                           height: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onPrimary,
                           ),
                         )
                       : const Text(
@@ -290,7 +302,9 @@ class RegisterScreen extends ConsumerWidget {
                 children: [
                   Text(
                     '¿Ya tienes una cuenta?',
-                    style: textStyles.bodyMedium?.copyWith(color: Colors.grey),
+                    style: textStyles.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   TextButton(
                     onPressed: () => context.pop(),

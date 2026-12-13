@@ -63,7 +63,10 @@ class PreviewBooksNotifier extends StateNotifier<PreviewBooksState> {
 
     state = state.copyWith(
       error: '',
-      sections: _updateSection(category, (s) => s.copyWith(isLoading: true)),
+      sections: _updateSection(
+        category,
+        (s) => s.copyWith(isLoading: true, hasError: false),
+      ),
     );
 
     const limit = 20;
@@ -80,7 +83,7 @@ class PreviewBooksNotifier extends StateNotifier<PreviewBooksState> {
           error: failure.messageOr(fallback),
           sections: _updateSection(
             category,
-            (s) => s.copyWith(isLoading: false),
+            (s) => s.copyWith(isLoading: false, hasError: true),
           ),
         );
         errorHandler.report(failure, fallback: fallback);
@@ -105,6 +108,15 @@ class PreviewBooksNotifier extends StateNotifier<PreviewBooksState> {
   ) => state.sections
       .map((s) => s.category.id == category.id ? update(s) : s)
       .toList();
+
+  /// Vuelve a pedir las categorías cuya última carga falló.
+  Future<void> retryFailed() async {
+    await Future.wait(
+      state.sections
+          .where((section) => section.hasError)
+          .map((section) => loadCategory(category: section.category)),
+    );
+  }
 
   /// Carga simultáneamente las categorías iniciales del catálogo.
   ///
@@ -137,22 +149,32 @@ class BookSection {
   /// Página actual utilizada para calcular el siguiente offset.
   final int page;
 
+  /// Indica si la última petición de la sección falló.
+  final bool hasError;
+
   /// Crea una nueva sección del catálogo.
   const BookSection({
     required this.category,
     this.books = const [],
     this.page = 0,
     this.isLoading = true,
+    this.hasError = false,
   });
 
   /// Devuelve una nueva instancia reemplazando únicamente las propiedades
   /// indicadas.
-  BookSection copyWith({List<BookPreview>? books, int? page, bool? isLoading}) {
+  BookSection copyWith({
+    List<BookPreview>? books,
+    int? page,
+    bool? isLoading,
+    bool? hasError,
+  }) {
     return BookSection(
       category: category,
       books: books ?? this.books,
       page: page ?? this.page,
       isLoading: isLoading ?? this.isLoading,
+      hasError: hasError ?? this.hasError,
     );
   }
 }
@@ -170,6 +192,14 @@ class PreviewBooksState {
 
   /// Crea un nuevo estado del catálogo.
   const PreviewBooksState({required this.sections, this.error = ""});
+
+  /// Todavía no hay nada que mostrar y se sigue esperando respuesta.
+  bool get isInitialLoading =>
+      sections.every((section) => section.books.isEmpty) &&
+      sections.any((section) => section.isLoading);
+
+  /// Alguna categoría no se pudo cargar.
+  bool get hasFailedSections => sections.any((section) => section.hasError);
 
   /// Devuelve una nueva instancia reemplazando únicamente las propiedades
   /// indicadas.

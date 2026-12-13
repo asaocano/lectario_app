@@ -55,7 +55,10 @@ class _BookHorizontalListviewState extends State<BookHorizontalListview> {
               itemCount: widget.books.length,
               scrollDirection: Axis.horizontal,
               controller: scrollController,
-              physics: const BouncingScrollPhysics(),
+              // Una fila corta también debe poder deslizarse para pedir más
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
               itemBuilder: (context, index) {
                 return _Slide(book: widget.books[index]);
               },

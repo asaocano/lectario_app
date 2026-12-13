@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:lectario_app/config/theme/app_theme.dart';
 
 /// Llave del widget que envuelve toda la app dentro de un [Overlay] propio
 /// (ver `builder` en main.dart). Su contexto siempre tiene un Overlay como
@@ -14,7 +15,9 @@ final GlobalKey toastHostKey = GlobalKey();
 Widget toastHost(Widget child) {
   return Overlay(
     initialEntries: [
-      OverlayEntry(builder: (_) => Builder(key: toastHostKey, builder: (_) => child)),
+      OverlayEntry(
+        builder: (_) => Builder(key: toastHostKey, builder: (_) => child),
+      ),
     ],
   );
 }
@@ -74,7 +77,7 @@ class _ToastStyle {
       Icons.warning_amber_rounded,
     ),
     ToastType.info => const _ToastStyle(
-      Color(0xFF2862F5),
+      AppTheme.green,
       Colors.white,
       Icons.info_outline_rounded,
     ),

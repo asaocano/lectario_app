@@ -1,234 +1,223 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_layout_grid/flutter_layout_grid.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lectario_app/domain/entities/book_preview.dart';
+import 'package:lectario_app/domain/enums/bookshelf_status.dart';
 import 'package:lectario_app/presentation/providers/library/bookshelf_provider.dart';
+import 'package:lectario_app/presentation/providers/profile/profile_provider.dart';
 import 'package:lectario_app/presentation/widgets/remote_image.dart';
 
-class BookshelfView extends ConsumerWidget {
+const _booksPerShelf = 3;
+const _shelfGap = 14.0;
+
+/// Secciones de la biblioteca, en el orden en que se muestran los filtros.
+enum _Shelf {
+  favorites(BookshelfStatus.favorite, 'Favoritos', 'Aún no tienes favoritos'),
+  wantToRead(
+    BookshelfStatus.wantToRead,
+    'Quiero leer',
+    'No tienes libros por leer',
+  ),
+  read(BookshelfStatus.read, 'Leídos', 'Aún no has marcado libros como leídos');
+
+  const _Shelf(this.status, this.label, this.emptyMessage);
+
+  final BookshelfStatus status;
+  final String label;
+  final String emptyMessage;
+}
+
+/// La biblioteca del usuario como una estantería: un filtro por sección y las
+/// portadas apoyadas sobre repisas.
+class BookshelfView extends ConsumerStatefulWidget {
   const BookshelfView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final booksState = ref.watch(bookshelfProvider);
+  ConsumerState<BookshelfView> createState() => _BookshelfViewState();
+}
+
+class _BookshelfViewState extends ConsumerState<BookshelfView> {
+  _Shelf _selected = _Shelf.favorites;
+
+  Future<void> _refresh() async {
+    ref.invalidate(libraryStatsProvider);
+    await ref.read(bookshelfProvider.notifier).refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(bookshelfProvider);
+    final stats = ref.watch(libraryStatsProvider).asData?.value;
+
+    (List<BookPreview>, bool) contentOf(_Shelf shelf) => switch (shelf) {
+      _Shelf.favorites => (state.favorites, state.favoritesLastPage),
+      _Shelf.wantToRead => (state.wantToRead, state.wantToReadLastPage),
+      _Shelf.read => (state.read, state.readLastPage),
+    };
+
+    // El total lo da la API; mientras llega se cuenta lo ya cargado, con un
+    // "+" si quedan páginas por pedir
+    String countOf(_Shelf shelf) {
+      final total = switch (shelf) {
+        _Shelf.favorites => stats?.favorites,
+        _Shelf.wantToRead => stats?.wantToRead,
+        _Shelf.read => stats?.read,
+      };
+      if (total != null) return '$total';
+      final (books, isLastPage) = contentOf(shelf);
+      return isLastPage ? '${books.length}' : '${books.length}+';
+    }
+
+    final (books, isLastPage) = contentOf(_selected);
 
     return Scaffold(
-      appBar: AppBar(elevation: 0, backgroundColor: Colors.transparent),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await ref.read(bookshelfProvider.notifier).refresh();
-        },
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          children: [
-            // Sección 1: Favoritos (Status 2)
-            _BookshelfSection(
-              title: 'Favoritos',
-              icon: Icons.favorite,
-              iconColor: Colors.red,
-              books: booksState.favorites,
-              isLastPage: booksState.favoritesLastPage,
-              onLoadMore: () {
-                ref.read(bookshelfProvider.notifier).loadNextPage(2);
-              },
+      appBar: AppBar(title: const Text('Mi librero')),
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final shelf in _Shelf.values)
+                  _ShelfFilter(
+                    shelf: shelf,
+                    count: countOf(shelf),
+                    selected: shelf == _selected,
+                    onSelected: () => setState(() => _selected = shelf),
+                  ),
+              ],
             ),
-            const SizedBox(height: 28),
-
-            // Sección 2: Quiero Leer (Status 1)
-            _BookshelfSection(
-              title: 'Quiero Leer',
-              icon: Icons.bookmark_add_rounded,
-              iconColor: Colors.orange,
-              books: booksState.wantToRead,
-              isLastPage: booksState.wantToReadLastPage,
-              onLoadMore: () {
-                ref.read(bookshelfProvider.notifier).loadNextPage(1);
-              },
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                // Cada sección recuerda su propia posición
+                key: PageStorageKey(_selected),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                children: [
+                  if (books.isNotEmpty)
+                    ..._shelves(books, isLastPage)
+                  else if (isLastPage)
+                    _EmptyShelf(message: _selected.emptyMessage)
+                  else if (state.error.isNotEmpty)
+                    _LoadError(onRetry: _refresh)
+                  else
+                    const Padding(
+                      padding: EdgeInsets.only(top: 80),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(height: 28),
-
-            // Sección 3: Leídos (Status 3)
-            _BookshelfSection(
-              title: 'Leídos',
-              icon: Icons.bookmark_added,
-              iconColor: Colors.green,
-              books: booksState.read,
-              isLastPage: booksState.readLastPage,
-              onLoadMore: () {
-                ref.read(bookshelfProvider.notifier).loadNextPage(3);
-              },
-            ),
-            const SizedBox(height: 40),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-}
 
-class _BookshelfSection extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final Color iconColor;
-  final List<BookPreview> books;
-  final bool isLastPage;
-  final VoidCallback onLoadMore;
+  /// Reparte los libros (y el botón de cargar más) en repisas.
+  List<Widget> _shelves(List<BookPreview> books, bool isLastPage) {
+    final items = <Widget>[
+      for (final book in books) _ShelfBook(preview: book),
+      if (!isLastPage)
+        _LoadMoreSlot(
+          onTap: () => ref
+              .read(bookshelfProvider.notifier)
+              .loadNextPage(_selected.status.value),
+        ),
+    ];
 
-  const _BookshelfSection({
-    required this.title,
-    required this.icon,
-    required this.iconColor,
-    required this.books,
-    required this.isLastPage,
-    required this.onLoadMore,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, color: iconColor, size: 22),
-            const SizedBox(width: 8),
-            Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              '${books.length} libros',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.6),
-              ),
-            ),
+    return [
+      for (var start = 0; start < items.length; start += _booksPerShelf)
+        _ShelfRow(
+          items: items.skip(start).take(_booksPerShelf).toList(),
+          titles: [
+            for (var i = start; i < start + _booksPerShelf; i++)
+              i < books.length ? books[i].title : '',
           ],
         ),
-        const SizedBox(height: 14),
-
-        if (books.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.3,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Center(
-              child: Text(
-                'No hay libros en esta sección',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.textTheme.bodyMedium?.color?.withValues(
-                    alpha: 0.5,
-                  ),
-                ),
-              ),
-            ),
-          )
-        else
-          _BooksGrid(
-            books: books,
-            isLastPage: isLastPage,
-            onLoadMore: onLoadMore,
-          ),
-      ],
-    );
+    ];
   }
 }
 
-class _BooksGrid extends StatelessWidget {
-  final List<BookPreview> books;
-  final bool isLastPage;
-  final VoidCallback onLoadMore;
+class _ShelfFilter extends StatelessWidget {
+  final _Shelf shelf;
+  final String count;
+  final bool selected;
+  final VoidCallback onSelected;
 
-  const _BooksGrid({
-    required this.books,
-    required this.isLastPage,
-    required this.onLoadMore,
+  const _ShelfFilter({
+    required this.shelf,
+    required this.count,
+    required this.selected,
+    required this.onSelected,
   });
 
   @override
   Widget build(BuildContext context) {
-    final totalItems = books.length + (isLastPage ? 0 : 1);
-    final rowCount = (totalItems / 3).ceil();
-    final rowSizes = List.generate(rowCount, (_) => auto);
+    final colors = Theme.of(context).colorScheme;
 
-    return LayoutGrid(
-      columnSizes: [1.fr, 1.fr, 1.fr],
-      rowSizes: rowSizes,
-      rowGap: 16,
-      columnGap: 12,
-      children: [
-        for (int i = 0; i < books.length; i++) _BookCard(preview: books[i]),
-
-        if (!isLastPage) _LoadMoreCard(onTap: onLoadMore),
-      ],
+    return ChoiceChip(
+      selected: selected,
+      onSelected: (_) => onSelected(),
+      showCheckmark: false,
+      label: Text('${shelf.label} $count'),
+      labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+        color: selected ? colors.onPrimary : colors.onSurface,
+      ),
+      selectedColor: colors.primary,
+      backgroundColor: colors.surfaceContainer,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
     );
   }
 }
 
-class _BookCard extends StatelessWidget {
-  final BookPreview preview;
+/// Una repisa: los libros de pie, la tabla y los títulos debajo.
+class _ShelfRow extends StatelessWidget {
+  final List<Widget> items;
+  final List<String> titles;
 
-  const _BookCard({required this.preview});
+  const _ShelfRow({required this.items, required this.titles});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
 
-    return GestureDetector(
-      onTap: () => context.push('/home/0/book/', extra: preview),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    // Reparte el ancho en columnas iguales aunque la repisa no esté llena
+    Widget columns(Widget Function(int index) child) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: _shelfGap,
         children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 6,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: RemoteImage(
-                  preview.coverUrl,
-                  width: double.infinity,
-                  height: double.infinity,
-                ),
-              ),
-            ),
-          ),
+          for (var i = 0; i < _booksPerShelf; i++) Expanded(child: child(i)),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        children: [
+          columns((i) => i < items.length ? items[i] : const SizedBox.shrink()),
+          const _ShelfBoard(),
           const SizedBox(height: 6),
-
-          Text(
-            preview.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          Text(
-            preview.author,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.textTheme.labelSmall?.color?.withValues(alpha: 0.6),
+          columns(
+            (i) => ExcludeSemantics(
+              child: Text(
+                titles[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: style,
+              ),
             ),
           ),
         ],
@@ -237,52 +226,158 @@ class _BookCard extends StatelessWidget {
   }
 }
 
-class _LoadMoreCard extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _LoadMoreCard({required this.onTap});
+/// La tabla de madera sobre la que se apoyan los libros.
+class _ShelfBoard extends StatelessWidget {
+  const _ShelfBoard();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: Container(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.3),
-                  width: 1.5,
+    return Container(
+      height: 10,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(3),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isDark
+              ? const [Color(0xFF8A6A45), Color(0xFF5A432B)]
+              : const [Color(0xFFD3A873), Color(0xFFAA7C4A)],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.18),
+            blurRadius: 8,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShelfBook extends StatelessWidget {
+  final BookPreview preview;
+
+  const _ShelfBook({required this.preview});
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.vertical(top: Radius.circular(5));
+
+    return Semantics(
+      button: true,
+      label: '${preview.title}, ${preview.author}',
+      child: GestureDetector(
+        onTap: () => context.push('/home/0/book/', extra: preview),
+        child: AspectRatio(
+          aspectRatio: 2 / 3,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  blurRadius: 6,
+                  offset: const Offset(3, 0),
                 ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.add_circle_outline_rounded,
-                    color: theme.colorScheme.primary,
-                    size: 28,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Cargar\nmás',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: theme.colorScheme.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: RemoteImage(
+                preview.coverUrl,
+                width: double.infinity,
+                height: double.infinity,
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hueco al final de la repisa para pedir la siguiente página.
+class _LoadMoreSlot extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _LoadMoreSlot({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return AspectRatio(
+      aspectRatio: 2 / 3,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.zero,
+          side: BorderSide(color: colors.outlineVariant, width: 1.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        ),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Icon(Icons.add_rounded, size: 28),
+            Text('Cargar\nmás', textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyShelf extends StatelessWidget {
+  final String message;
+
+  const _EmptyShelf({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        const SizedBox(height: 64),
+        Icon(
+          Icons.auto_stories_outlined,
+          size: 48,
+          color: Theme.of(context).colorScheme.outline,
+        ),
+        const SizedBox(height: 12),
+        const _ShelfBoard(),
+        const SizedBox(height: 20),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: () => context.go('/home/1'),
+          child: const Text('Descubrir libros'),
+        ),
+      ],
+    );
+  }
+}
+
+class _LoadError extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _LoadError({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 80),
+      child: Column(
+        spacing: 16,
+        children: [
+          const Text('No se pudo cargar tu biblioteca'),
+          FilledButton(onPressed: onRetry, child: const Text('Reintentar')),
         ],
       ),
     );
