@@ -1,4 +1,4 @@
-package com.example.lectario_app
+package com.manuelocano.lectario
 
 import io.flutter.embedding.android.FlutterActivity
 

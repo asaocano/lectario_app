@@ -1,1 +1,6 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    # Flutter copia aquí los paquetes de Swift con sus pruebas, que no compilan
+    - build/**

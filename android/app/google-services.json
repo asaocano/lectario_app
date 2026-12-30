@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "933000314932",
+    "project_id": "lectario-app",
+    "storage_bucket": "lectario-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:933000314932:android:b973ffcba6a893ed924a61",
+        "android_client_info": {
+          "package_name": "com.manuelocano.lectario"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAElvbyrq92WcjITIgB5OkdnXhzH43xD2w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

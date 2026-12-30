@@ -1,5 +1,9 @@
 import 'package:lectario_app/core/errors/error_handler.dart';
 import 'package:lectario_app/presentation/providers/shared/error_handler_provider.dart';
+import 'package:lectario_app/presentation/providers/auth/auth_provider.dart';
+import 'package:lectario_app/presentation/providers/notifications/push_notification_provider.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:lectario_app/firebase_options.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +18,9 @@ Future<void> main() async {
   final errorHandler = ErrorHandler()..installGlobalHandlers();
 
   await dotenv.load();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   // final deleteQuery = db.delete(db.bookshelf);
   // await deleteQuery.go();
   runApp(
@@ -29,6 +36,13 @@ class MainApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // El permiso de notificaciones se pide ya con sesión, no al abrir la app
+    ref.listen(authStatusProvider, (_, status) {
+      if (status == AuthStatus.authenticated) {
+        ref.read(pushNotificationServiceProvider).register();
+      }
+    });
+
     final appRouterProvider = ref.watch(
       goRouterProvider,
     ); //Se obtiene el provider para el router
